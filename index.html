@@ -207,12 +207,14 @@
   /* 地圖標記下方的店名 */
   .mk { position: relative; }
   .mk-label {
-    position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px;
-    white-space: nowrap; font: 700 12px "Noto Sans TC", sans-serif; color: var(--ink);
-    background: #fff; border-radius: 6px; padding: 1px 6px; box-shadow: 0 1px 3px rgba(0,0,0,.25); pointer-events: none;
+    position: absolute; left: 100%; top: 4px; margin-left: 3px; pointer-events: none;
+    white-space: nowrap; font: 700 13px "Noto Sans TC", sans-serif; color: #E0701A;
+    /* 白色外框：讓橘字在地圖上清楚 */
+    text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff,
+                 0 -1.5px 0 #fff, 0 1.5px 0 #fff, -1.5px 0 0 #fff, 1.5px 0 0 #fff;
   }
   #map.hide-labels .mk:not(.is-active) .mk-label { display: none; }
-  .mk.is-active .mk-label { background: var(--ink); color: #fff; }
+  .mk.is-active .mk-label { color: #C5221F; font-size: 14px; top: 8px; }
 
   /* 使用者位置（藍點） */
   .me-dot {
