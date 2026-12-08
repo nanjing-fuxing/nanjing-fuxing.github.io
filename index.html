@@ -204,6 +204,16 @@
   }
   .empty { background: var(--card); border-radius: var(--radius); padding: 28px 22px; font-size: 17px; font-weight: 500; line-height: 1.7; color: var(--ink-2); }
 
+  /* 地圖標記下方的店名 */
+  .mk { position: relative; }
+  .mk-label {
+    position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px;
+    white-space: nowrap; font: 700 12px "Noto Sans TC", sans-serif; color: var(--ink);
+    background: #fff; border-radius: 6px; padding: 1px 6px; box-shadow: 0 1px 3px rgba(0,0,0,.25); pointer-events: none;
+  }
+  #map.hide-labels .mk:not(.is-active) .mk-label { display: none; }
+  .mk.is-active .mk-label { background: var(--ink); color: #fff; }
+
   /* 使用者位置（藍點） */
   .me-dot {
     width: 18px; height: 18px; border-radius: 999px; background: #2F6FED; border: 3px solid #fff;
@@ -437,6 +447,11 @@ const ZOOM    = 16;
 const STATION = { lat: 25.052116, lng: 121.544034, name: "南京復興站" }; // 沒有定位時，用這裡算距離
 
 /* 地圖標記顏色 */
+/* 地圖 ID：換成自己在 Google Cloud 建立的地圖 ID，才能隱藏地圖上其他店家的名稱 */
+const MAP_ID = "73332c4525328d1794ff480f";
+/* 放大到這個程度以上，才在標記下方顯示店名（太小時名字會疊在一起） */
+const LABEL_ZOOM = 17;
+
 const PIN = {
   rec:    { background: "#F7A24C", borderColor: "#1A1A1A", glyphColor: "#1A1A1A", glyph: "推" },
   normal: { background: "#FFD23F", borderColor: "#1A1A1A", glyphColor: "#1A1A1A", glyph: "" },
@@ -754,6 +769,7 @@ function setPinActive(key) {
     m.pin.glyphColor = style.glyphColor;
     m.pin.scale = style.scale;
     if (m.glyphEl) m.glyphEl.style.color = style.glyphColor;
+    if (m.wrap) m.wrap.classList.toggle("is-active", on);
     m.marker.zIndex = on ? 999 : null;
   });
 }
@@ -781,6 +797,12 @@ function selectShop(key, { from }) {
    店家詳情
    ====================================================== */
 let lastFocus = null;
+
+/* 地圖上的短店名：拿掉括號裡的分店名，太長的截斷 */
+function shortName(n) {
+  let t = n.replace(/[（(【\[].*?[）)】\]]/g, "").trim() || n;
+  return t.length > 10 ? t.slice(0, 10) + "…" : t;
+}
 
 /* 收藏：圓形愛心按鈕，和收藏頁連動 */
 function makeHeart(s) {
@@ -1190,7 +1212,7 @@ async function initMap() {
   AdvancedMarker = markerLib.AdvancedMarkerElement;
   PinEl = markerLib.PinElement;
   map = new GMap($("map"), {
-    center: CENTER, zoom: ZOOM, mapId: "DEMO_MAP_ID",
+    center: CENTER, zoom: ZOOM, mapId: MAP_ID,
     mapTypeControl: false, streetViewControl: false, fullscreenControl: false, clickableIcons: false,
     gestureHandling: mapGestures()
   });
@@ -1201,10 +1223,17 @@ async function initMap() {
     const glyphEl = base.glyph ? el("span", null, base.glyph) : null;
     if (glyphEl) glyphEl.style.cssText = `font:700 14px "Noto Sans TC",sans-serif;color:${base.glyphColor}`;
     const pin = new PinEl({ ...base, glyph: glyphEl || undefined });
-    const marker = new AdvancedMarker({ map, position: { lat: s.lat, lng: s.lng }, title: s.name, content: pin.element });
+    // 標記＋店名：店名用絕對定位放在標記下方，不影響標記尖端對準的位置
+    const wrap = el("div", "mk");
+    wrap.append(pin.element, el("span", "mk-label", shortName(s.name)));
+    const marker = new AdvancedMarker({ map, position: { lat: s.lat, lng: s.lng }, title: s.name, content: wrap });
     marker.addListener("click", () => selectShop(s.key, { from: "map" }));
-    markers.set(s.key, { marker, pin, base, glyphEl });
+    markers.set(s.key, { marker, pin, base, glyphEl, wrap });
   });
+  const syncLabels = () => $("map").classList.toggle("hide-labels", map.getZoom() < LABEL_ZOOM);
+  map.addListener("zoom_changed", syncLabels);
+  syncLabels();
+  renderList();   // 依搜尋條件決定哪些標記要顯示
   if (activeKey) setPinActive(activeKey);
   showMe();
 }
