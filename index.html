@@ -514,8 +514,27 @@ const LABEL_ZOOM = 16;
 const PIN = {
   rec:    { background: "#F7A24C", borderColor: "#1A1A1A", glyphColor: "#1A1A1A", glyph: "推" },
   normal: { background: "#FFD23F", borderColor: "#1A1A1A", glyphColor: "#1A1A1A", glyph: "" },
+  fav:    { background: "#FF8FA3", borderColor: "#FF8FA3", glyphColor: "#FFFFFF" },   // 已收藏：粉底白心，沒有黑框
   active: { background: "#EA4335", borderColor: "#B31412", glyphColor: "#FFFFFF" }   // 點到的店：Google 地圖的紅色
 };
+const HEART_PATH = "M12 20s-7.5-4.6-9.2-9.1C1.7 7.8 3.6 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.4 0 5.3 3.3 4.2 6.4C19.5 15.4 12 20 12 20z";
+/* 標記只有四種：一般（黃、圓點）、推薦（橘、推）、已收藏（粉底白心）、點選中（紅、白點） */
+function pinBase(s) { return favorites.has(s.key) ? PIN.fav : s.recommended ? PIN.rec : PIN.normal; }
+function pinGlyph(s, active) {
+  if (active) return undefined;   // 點選中：一律是紅底白點
+  if (favorites.has(s.key)) {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    g.setAttribute("viewBox", "0 0 24 24"); g.setAttribute("width", "16"); g.setAttribute("height", "16");
+    g.innerHTML = `<path d="${HEART_PATH}" fill="#FFFFFF"/>`;
+    return g;
+  }
+  if (s.recommended) {
+    const t = el("span", null, PIN.rec.glyph);   // 「推」用粗體文字元素，才能控制字重
+    t.style.cssText = `font:700 14px "Noto Sans TC",sans-serif;color:${PIN.rec.glyphColor}`;
+    return t;
+  }
+  return undefined;
+}
 
 /* 寫死的 3 家範例（讀不到試算表時使用） */
 const SAMPLE_SHOPS = [
@@ -1020,12 +1039,13 @@ function renderFavorites() {
 function setPinActive(key) {
   markers.forEach((m, k) => {
     const on = k === key;
-    const style = on ? { ...m.base, ...PIN.active, scale: 1.3 } : { ...m.base, scale: 1 };
+    const base = pinBase(m.shop);
+    const style = on ? { ...base, ...PIN.active, scale: 1.3 } : { ...base, scale: 1 };
     m.pin.background = style.background;
     m.pin.borderColor = style.borderColor;
     m.pin.glyphColor = style.glyphColor;
     m.pin.scale = style.scale;
-    if (m.glyphEl) m.glyphEl.style.color = style.glyphColor;
+    m.pin.glyph = pinGlyph(m.shop, on);
     if (m.wrap) m.wrap.classList.toggle("is-active", on);
     m.marker.zIndex = on ? 999 : null;
   });
@@ -1138,6 +1158,7 @@ function makeHeart(s) {
   b.addEventListener("click", () => {
     favorites.has(s.key) ? favorites.delete(s.key) : favorites.add(s.key);
     saveFavorites(); sync();
+    if (markers.size) setPinActive(activeKey);   // 地圖上的標記跟著換成愛心或換回來
     if (currentView === "fav") renderFavorites();
   });
   sync();
@@ -1557,17 +1578,14 @@ async function initMap() {
   });
   await dataReady;
   shops.forEach((s) => {
-    const base = s.recommended ? PIN.rec : PIN.normal;
-    // 「推」用粗體文字元素，才能控制字重
-    const glyphEl = base.glyph ? el("span", null, base.glyph) : null;
-    if (glyphEl) glyphEl.style.cssText = `font:700 14px "Noto Sans TC",sans-serif;color:${base.glyphColor}`;
-    const pin = new PinEl({ ...base, glyph: glyphEl || undefined });
+    const base = pinBase(s);
+    const pin = new PinEl({ ...base, glyph: pinGlyph(s, false) });
     // 標記＋店名：店名用絕對定位放在標記下方，不影響標記尖端對準的位置
     const wrap = el("div", "mk");
     wrap.append(pin.element, el("span", "mk-label lbl-hide", s.name));   // 完整店名
     const marker = new AdvancedMarker({ map, position: { lat: s.lat, lng: s.lng }, title: s.name, content: wrap });
     marker.addListener("click", () => selectShop(s.key, { from: "map" }));
-    markers.set(s.key, { marker, pin, base, glyphEl, wrap });
+    markers.set(s.key, { marker, pin, base, shop: s, wrap });
   });
   // 縮放、移動的過程中持續重新排店名：空間變大就淡入，變擠就淡出，不會整批消失
   map.addListener("bounds_changed", scheduleLabels);
