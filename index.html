@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#E0701A">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>午餐地圖｜南京復興</title>
+<title>今天吃什麼？美食復興計畫</title>
+<meta name="description" content="南京復興站周邊的美食地圖：看推薦、篩預算和距離，快速決定今天吃什麼。">
+<meta property="og:title" content="今天吃什麼？美食復興計畫">
+<meta property="og:description" content="南京復興站周邊的美食地圖：看推薦、篩預算和距離，快速決定今天吃什麼。">
+<meta name="apple-mobile-web-app-title" content="今天吃什麼">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%23E0701A%22/%3E%3Cpath%20d%3D%22M12%2033h40a20%2020%200%200%201-40%200z%22%20fill%3D%22%23fff%22/%3E%3Crect%20x%3D%2224%22%20y%3D%2251%22%20width%3D%2216%22%20height%3D%224%22%20rx%3D%222%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M26%2027c-3-4%203-6%200-11M38%2027c-3-4%203-6%200-11%22%20stroke%3D%22%23FFD23F%22%20stroke-width%3D%224%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/png;base64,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">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -368,7 +374,7 @@
 </head>
 <body>
 <header class="topbar" id="topbar">
-  <a class="brand" href="#home"><i></i>午餐地圖｜南京復興</a>
+  <a class="brand" href="#home"><i></i>今天吃什麼？美食復興計畫</a>
   <nav class="topnav" aria-label="主要頁面">
     <a href="#home" data-nav="home">首頁</a>
     <a href="#find" data-nav="find">找店</a>
@@ -384,8 +390,8 @@
 <!-- 首頁 -->
 <section class="view" id="view-home" aria-label="首頁">
   <div class="page">
-    <h1 class="hero-title">今天午餐<br>吃什麼？</h1>
-    <p class="lead" id="homeLead">南京復興站走路 15 分鐘內，編輯整理過的午餐</p>
+    <h1 class="hero-title">今天<br>吃什麼？</h1>
+    <p class="lead" id="homeLead">南京復興站走路 15 分鐘內，編輯整理過的店</p>
     <div class="entries">
       <div class="entry quiz">
         <b>幫我選</b>
@@ -404,7 +410,7 @@
 
 <!-- 找店 -->
 <section class="view" id="view-find" aria-label="找店" hidden>
-  <div id="mapPane"><div id="map" aria-label="午餐地圖"></div></div>
+  <div id="mapPane"><div id="map" aria-label="美食地圖"></div></div>
   <div id="listPane" data-state="half" data-mode="list">
     <div class="panel-head">
       <button type="button" class="grab" id="grab" aria-label="展開或收合店家清單"><span class="handle"></span></button>
@@ -795,8 +801,10 @@ function passFilters(s) {
   if (F.dine.size && !((F.dine.has("dine") && s.dineIn === "是") || (F.dine.has("take") && s.takeout === "是"))) return false;
   if (F.staples.size && !s.staples.some((x) => F.staples.has(x))) return false;
   if (F.meals.size && !s.mealTypes.some((m) => F.meals.has(m))) return false;
-  if (F.cuisines.size && !s.cuisines.some((c) => F.cuisines.has(c))) return false;
-  for (const id of F.flags) { const f = FLAGS.find((x) => x.id === id); if (f && !f.test(s)) return false; }
+  // 料理類型那一區（各菜系＋健康餐＋冷食）：同一區內有一個符合就算
+  const cuiFlags = FLAGS.filter((f) => f.inCuisine && F.flags.has(f.id));
+  if ((F.cuisines.size || cuiFlags.length) && !(s.cuisines.some((c) => F.cuisines.has(c)) || cuiFlags.some((f) => f.test(s)))) return false;
+  for (const id of F.flags) { const f = FLAGS.find((x) => x.id === id); if (f && !f.inCuisine && !f.test(s)) return false; }
   return true;
 }
 
@@ -1503,7 +1511,7 @@ async function loadShops() {
 
   const dates = shops.map((s) => s.verified).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   const latest = dates[dates.length - 1];
-  $("homeLead").textContent = `南京復興站走路 15 分鐘內，${shops.length} 家編輯整理過的午餐`;
+  $("homeLead").textContent = `南京復興站走路 15 分鐘內，${shops.length} 家編輯整理過的店`;
   const upd = latest ? `資料更新於 ${latest}` : "";
   $("homeUpdated").textContent = upd;
   $("aboutUpdated").textContent = upd;
