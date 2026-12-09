@@ -806,6 +806,7 @@ let lastFocus = null;
 /* 店名避讓：照優先順序（選到的店 → 推薦 → 距離近）一個一個放，
    跟已經放好的店名或別的標記重疊就先不顯示 */
 let labelFrame = 0;
+let shownLabels = new Set();   // 上一次有顯示的店名
 function scheduleLabels() {
   if (labelFrame) return;                 // 同一個畫面只排一次，縮放時才不會卡
   labelFrame = requestAnimationFrame(() => { labelFrame = 0; layoutLabels(); });
@@ -817,8 +818,13 @@ function layoutLabels() {
   const live = [...markers.entries()].filter(([, m]) => m.marker.map && m.wrap);
   const pins = live.map(([, m]) => ({ el: m.pin.element, r: m.pin.element.getBoundingClientRect() }));
   const hit = (a, b, pad) => a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
-  live.sort((a, b) => ((b[0] === activeKey) - (a[0] === activeKey)) || (rank.get(a[0]) - rank.get(b[0])));
+  // 排序：選到的店 → 剛剛已經顯示的店（讓它穩定留著，不會放大一下就消失）→ 推薦、距離近
+  live.sort((a, b) =>
+    ((b[0] === activeKey) - (a[0] === activeKey)) ||
+    (shownLabels.has(b[0]) - shownLabels.has(a[0])) ||
+    (rank.get(a[0]) - rank.get(b[0])));
   const placed = [];
+  const nowShown = new Set();
   let notReady = false;
   for (const [k, m] of live) {
     const lab = m.wrap.querySelector(".mk-label");
@@ -829,8 +835,9 @@ function layoutLabels() {
       show = !placed.some((p) => hit(r, p, 3)) && !pins.some((p) => p.el !== m.pin.element && hit(r, p.r, 0));
     }
     lab.classList.toggle("lbl-hide", !show);
-    if (show) placed.push(r);
+    if (show) { placed.push(r); nowShown.add(k); }
   }
+  shownLabels = nowShown;
   if (notReady) setTimeout(scheduleLabels, 300);
 }
 
@@ -1261,7 +1268,7 @@ async function initMap() {
     const pin = new PinEl({ ...base, glyph: glyphEl || undefined });
     // 標記＋店名：店名用絕對定位放在標記下方，不影響標記尖端對準的位置
     const wrap = el("div", "mk");
-    wrap.append(pin.element, el("span", "mk-label lbl-hide", shortName(s.name)));
+    wrap.append(pin.element, el("span", "mk-label lbl-hide", s.name));   // 完整店名
     const marker = new AdvancedMarker({ map, position: { lat: s.lat, lng: s.lng }, title: s.name, content: wrap });
     marker.addListener("click", () => selectShop(s.key, { from: "map" }));
     markers.set(s.key, { marker, pin, base, glyphEl, wrap });
