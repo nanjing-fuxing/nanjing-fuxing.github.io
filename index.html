@@ -518,7 +518,9 @@ const SAMPLE_SHOPS = [
    ====================================================== */
 const $ = (id) => document.getElementById(id);
 const clean = (v) => (v == null ? "" : String(v).trim());
-const splitMulti = (v) => clean(v).split(/[,，、]/).map((s) => s.trim()).filter(Boolean);
+// 多選欄位拆成一個一個值；順便去掉不小心貼進來的引號
+// 多值欄位：用逗號、頓號分開；順便清掉格子裡多出來的各種引號（半形、全形、彎引號）
+const splitMulti = (v) => clean(v).split(/[,，、]/).map((s) => s.replace(/["'“”‘’「」『』＂＇〝〞″‶]/g, "").trim()).filter(Boolean);
 
 function showNotice(text) {
   const n = $("notice");
@@ -765,27 +767,27 @@ const CUISINE_ORDER = ["台式","中式","日式","韓式","越式","泰式","�
 const BUDGETS = [0, 100, 150, 200, 300];   // 0 = 不限
 const WALKS = [0, 5, 10];
 const FLAGS = [
-  { id: "rec",     label: "只看推薦",     test: (s) => s.recommended },
+  { id: "rec",     label: "推薦",         test: (s) => s.recommended },
   { id: "takeRes", label: "可外帶預訂",   test: (s) => s.takeoutRes === "是" },
   { id: "dineRes", label: "內用可訂位",   test: (s) => s.dineRes === "是" },
-  { id: "seats",   label: "座位 7 席以上", test: (s) => s.seats === "是" },
-  { id: "healthy", label: "健康餐",       test: (s) => s.healthy },
+  { id: "seats",   label: "座位 6 席以上", test: (s) => s.seats === "是" },
+  { id: "healthy", label: "健康餐",       test: (s) => s.healthy, inCuisine: true },
   { id: "card",    label: "可刷卡",       test: (s) => s.pay["信用卡"] === "是" },
   { id: "linepay", label: "可用 LINE Pay", test: (s) => s.pay["LINE Pay"] === "是" },
-  { id: "nomin",   label: "不用低消",     test: (s) => s.minSpend !== "" && Number(s.minSpend) === 0 },
-  { id: "cold",    label: "有冷食",       test: (s) => s.temp.includes("冷食") }
+  { id: "nomin",   label: "無低消",       test: (s) => s.minSpend !== "" && Number(s.minSpend) === 0 },
+  { id: "cold",    label: "冷食",         test: (s) => s.temp.includes("冷食"), inCuisine: true }
 ];
 const QUICK = ["rec", "takeRes", "healthy"];   // 放在清單上方、一按就篩的條件
 
-const F = { budget: 0, walk: 0, dine: "", meals: new Set(), cuisines: new Set(), flags: new Set() };
+const F = { budget: 0, walk: 0, dine: new Set(), meals: new Set(), cuisines: new Set(), flags: new Set() };
 const activeCount = () =>
-  (F.budget ? 1 : 0) + (F.walk ? 1 : 0) + (F.dine ? 1 : 0) + F.meals.size + F.cuisines.size + F.flags.size;
+  (F.budget ? 1 : 0) + (F.walk ? 1 : 0) + F.dine.size + F.meals.size + F.cuisines.size + F.flags.size;
 
 function passFilters(s) {
   if (F.budget && !(Number.isFinite(s.priceMin) && s.priceMin <= F.budget)) return false;
   if (F.walk && walkMin(distanceM(origin, s)) > F.walk) return false;
-  if (F.dine === "dine" && s.dineIn !== "是") return false;
-  if (F.dine === "take" && s.takeout !== "是") return false;
+  // 內用、外帶可複選：選了的方式之中，有一種符合就算
+  if (F.dine.size && !((F.dine.has("dine") && s.dineIn === "是") || (F.dine.has("take") && s.takeout === "是"))) return false;
   if (F.meals.size && !s.mealTypes.some((m) => F.meals.has(m))) return false;
   if (F.cuisines.size && !s.cuisines.some((c) => F.cuisines.has(c))) return false;
   for (const id of F.flags) { const f = FLAGS.find((x) => x.id === id); if (f && !f.test(s)) return false; }
@@ -793,7 +795,7 @@ function passFilters(s) {
 }
 
 function clearFilters() {
-  F.budget = 0; F.walk = 0; F.dine = ""; F.meals.clear(); F.cuisines.clear(); F.flags.clear();
+  F.budget = 0; F.walk = 0; F.dine.clear(); F.meals.clear(); F.cuisines.clear(); F.flags.clear();
 }
 
 /* 清單上方的快速篩選列 */
@@ -863,7 +865,6 @@ function renderFilterSheet() {
   head.append(t, close);
 
   const body = el("div", "f-body");
-  const one = (key, v) => () => { F[key] = F[key] === v ? (typeof v === "number" ? 0 : "") : v; applyFilters(); };
   const toggle = (set, v) => () => { set.has(v) ? set.delete(v) : set.add(v); applyFilters(); };
 
   body.append(section("預算", "每人一餐", BUDGETS.map((b) =>
@@ -876,16 +877,19 @@ function renderFilterSheet() {
     s.mealTypes.forEach((m) => mealCount.set(m, (mealCount.get(m) || 0) + 1));
     s.cuisines.forEach((c) => cuisineCount.set(c, (cuisineCount.get(c) || 0) + 1));
   });
-  const meals = [...MEAL_ORDER.filter((m) => mealCount.has(m)), ...[...mealCount.keys()].filter((m) => !MEAL_ORDER.includes(m))];
-  body.append(section("想吃什麼", "可多選", meals.map((m) => optButton(m, F.meals.has(m), toggle(F.meals, m), mealCount.get(m)))));
+  // 餐點型態（meal_type）放在資訊卡的標籤，不放在篩選
   const cuisines = [...CUISINE_ORDER.filter((c) => cuisineCount.has(c)), ...[...cuisineCount.keys()].filter((c) => !CUISINE_ORDER.includes(c))];
-  body.append(section("料理類型", "可多選", cuisines.map((c) => optButton(c, F.cuisines.has(c), toggle(F.cuisines, c), cuisineCount.get(c)))));
-
-  body.append(section("內用或外帶", null, [
-    optButton("內用", F.dine === "dine", one("dine", "dine")),
-    optButton("外帶", F.dine === "take", one("dine", "take"))
+  const flagCount = (f) => shops.filter(f.test).length;
+  body.append(section("料理類型", "可多選", [
+    ...cuisines.map((c) => optButton(c, F.cuisines.has(c), toggle(F.cuisines, c), cuisineCount.get(c))),
+    ...FLAGS.filter((f) => f.inCuisine).map((f) => optButton(f.label, F.flags.has(f.id), toggle(F.flags, f.id), flagCount(f)))
   ]));
-  body.append(section("其他條件", "可多選", FLAGS.map((f) => optButton(f.label, F.flags.has(f.id), toggle(F.flags, f.id)))));
+
+  body.append(section("內用或外帶", "可多選", [
+    optButton("內用", F.dine.has("dine"), toggle(F.dine, "dine")),
+    optButton("外帶", F.dine.has("take"), toggle(F.dine, "take"))
+  ]));
+  body.append(section("其他條件", "可多選", FLAGS.filter((f) => !f.inCuisine).map((f) => optButton(f.label, F.flags.has(f.id), toggle(F.flags, f.id)))));
 
   const foot = el("div", "f-foot");
   const clear = el("button", "btn secondary", "清除");
