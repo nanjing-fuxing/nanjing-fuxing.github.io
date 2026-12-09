@@ -122,7 +122,45 @@
     font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap;
   }
   .bar-tools { display: flex; align-items: center; gap: 8px; }
-  .search-wrap { position: relative; padding: 0 20px 12px; }
+  .search-wrap { position: relative; padding: 0 20px 10px; }
+  /* 快速篩選按鈕列：可左右滑動 */
+  .chip-row { display: flex; gap: 8px; overflow-x: auto; padding: 0 20px 12px; scrollbar-width: none; }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip {
+    flex-shrink: 0; height: 40px; padding: 0 14px; border-radius: 999px; border: 2px solid var(--line); background: #fff;
+    display: inline-flex; align-items: center; gap: 6px; font: 700 14px "Noto Sans TC", sans-serif; color: var(--ink); cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); }
+  .chip.main { border-color: var(--ink); }
+  .chip .n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+  /* 篩選面板：畫面中央的圓角卡片 */
+  #filterBackdrop { position: fixed; inset: 0; background: rgba(26,26,26,.5); display: none; z-index: 30; }
+  #filterSheet {
+    position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: calc(100% - 24px); max-width: 520px;
+    max-height: calc(100vh - 40px); max-height: calc(var(--app-h, 100dvh) - 40px);
+    background: #fff; border-radius: 28px; box-shadow: 0 12px 40px rgba(0,0,0,.25);
+    display: none; flex-direction: column; overflow: hidden;
+  }
+  body.filter-open #filterBackdrop { display: block; }
+  body.filter-open #filterSheet { display: flex; }
+  .f-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 8px; }
+  .f-head h2 { margin: 0; font-size: 22px; font-weight: 700; }
+  .f-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 16px; }
+  .f-sec { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .f-sec:last-child { border-bottom: none; }
+  .f-sec h3 { margin: 0 0 10px; font-size: 16px; font-weight: 700; }
+  .f-sec h3 small { font-size: 13px; font-weight: 500; color: var(--ink-2); margin-left: 6px; }
+  .f-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .f-opt {
+    height: 40px; padding: 0 14px; border-radius: 999px; border: 2px solid var(--line); background: #fff;
+    font: 500 15px "Noto Sans TC", sans-serif; color: var(--ink); cursor: pointer;
+  }
+  .f-opt[aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); font-weight: 700; }
+  .f-opt .c { font-size: 12px; color: var(--ink-2); margin-left: 4px; }
+  .f-foot { display: flex; gap: 10px; padding: 12px 20px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .f-foot .btn { flex: 1; }
+  .f-foot .btn.primary { flex: 2; }
   .search-icon { position: absolute; left: 36px; top: 13px; pointer-events: none; }
   #searchInput {
     width: 100%; height: 44px; border-radius: 999px; border: 2px solid var(--line); background: var(--card);
@@ -377,8 +415,9 @@
       </div>
       <div class="search-wrap">
         <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5F5A50" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="search" id="searchInput" placeholder="搜尋店名、類型、推薦餐點" aria-label="搜尋店家" autocomplete="off" enterkeyhint="search">
+        <input type="search" id="searchInput" placeholder="搜尋店名、餐點，例如：抄手、咖哩飯" aria-label="搜尋店家" autocomplete="off" enterkeyhint="search">
       </div>
+      <div class="chip-row" id="chipRow" role="group" aria-label="快速篩選"></div>
     </div>
     <div id="listScroll"><ul class="cards" id="list"></ul></div>
     <div id="detailScroll" aria-live="polite"></div>
@@ -439,6 +478,8 @@
 </nav>
 
 <div id="backdrop"></div>
+<div id="filterBackdrop"></div>
+<section id="filterSheet" role="dialog" aria-modal="true" aria-labelledby="filterTitle"></section>
 <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetName"></section>
 
 <script>
@@ -563,14 +604,19 @@ function toShop(o, index) {
   const lat = parseFloat(o.lat), lng = parseFloat(o.lng);
   if (!clean(o.name) || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
 
-  const staple = splitMulti(o.staple);
   const temp = splitMulti(o.temp);
-  const riceNoodle = staple.filter((s) => s === "飯" || s === "麵");
+  const mealTypes = splitMulti(o.meal_type);   // 餃類、麵類…（篩選用）
+  const dishes = splitMulti(o.dishes);         // 牛肉麵、抄手…（細項，可搜尋）
 
   const tags = [...splitMulti(o.cuisine)];
   if (o.healthy === "是") tags.push("健康餐");
-  // 飯麵標籤：只有 1 到 2 種主食時才顯示；只有「其他」不顯示
-  if (staple.length > 0 && staple.length < 3 && riceNoodle.length) tags.push(riceNoodle.join("・"));
+  // 餐點型態：卡片上最多放 3 個，太多會擠；完整的在店家詳情看得到
+  tags.push(...mealTypes.slice(0, 3));
+  // 舊資料還沒有 meal_type 時，沿用原本的飯麵標籤
+  if (!mealTypes.length) {
+    const staple = splitMulti(o.staple), riceNoodle = staple.filter((x) => x === "飯" || x === "麵");
+    if (staple.length > 0 && staple.length < 3 && riceNoodle.length) tags.push(riceNoodle.join("・"));
+  }
 
   const warns = [];
   if (o.dine_in === "否" && o.takeout !== "否") warns.push("僅外帶");
@@ -590,12 +636,21 @@ function toShop(o, index) {
     tags, warns, price,
     reason: o.reason && o.reason !== "待補" ? o.reason : "",
     signature: clean(o.signature),
+    mealTypes, dishes,
     phone: phoneDigits(o.phone),
     line: safeUrl(o.order_line),
     web: safeUrl(o.order_web),
     mapsUrl: safeUrl(o.maps_url) ||
       "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(clean(o.name)),
     dineIn: o.dine_in,
+    takeout: o.takeout,
+    cuisines: splitMulti(o.cuisine),
+    priceMin: pMin,
+    healthy: o.healthy === "是",
+    temp,
+    takeoutRes: o.takeout_reservable,
+    dineRes: o.dine_in_reservable,
+    seats: o.seats_over_6,
     minSpend: clean(o.dine_in_min_spend),
     priceNote: clean(o.price_note),
     verified: clean(o.verified),
@@ -702,11 +757,171 @@ $("btnLayout").addEventListener("click", () => {
 });
 updateLayoutButton();
 
+/* ======================================================
+   篩選
+   ====================================================== */
+const MEAL_ORDER = ["飯類","麵類","丼飯","定食","鍋物","壽司","飯糰","飯捲","餃類","抄手","包子","粥類","羹類","輕食","沙拉","漢堡","三明治","早午餐","熱炒","烤肉","披薩","甜點","冰品"];
+const CUISINE_ORDER = ["台式","中式","日式","韓式","越式","泰式","港式","義式","美式","歐式","其他"];
+const BUDGETS = [0, 100, 150, 200, 300];   // 0 = 不限
+const WALKS = [0, 5, 10];
+const FLAGS = [
+  { id: "rec",     label: "只看推薦",     test: (s) => s.recommended },
+  { id: "takeRes", label: "可外帶預訂",   test: (s) => s.takeoutRes === "是" },
+  { id: "dineRes", label: "內用可訂位",   test: (s) => s.dineRes === "是" },
+  { id: "seats",   label: "座位 7 席以上", test: (s) => s.seats === "是" },
+  { id: "healthy", label: "健康餐",       test: (s) => s.healthy },
+  { id: "card",    label: "可刷卡",       test: (s) => s.pay["信用卡"] === "是" },
+  { id: "linepay", label: "可用 LINE Pay", test: (s) => s.pay["LINE Pay"] === "是" },
+  { id: "nomin",   label: "不用低消",     test: (s) => s.minSpend !== "" && Number(s.minSpend) === 0 },
+  { id: "cold",    label: "有冷食",       test: (s) => s.temp.includes("冷食") }
+];
+const QUICK = ["rec", "takeRes", "healthy"];   // 放在清單上方、一按就篩的條件
+
+const F = { budget: 0, walk: 0, dine: "", meals: new Set(), cuisines: new Set(), flags: new Set() };
+const activeCount = () =>
+  (F.budget ? 1 : 0) + (F.walk ? 1 : 0) + (F.dine ? 1 : 0) + F.meals.size + F.cuisines.size + F.flags.size;
+
+function passFilters(s) {
+  if (F.budget && !(Number.isFinite(s.priceMin) && s.priceMin <= F.budget)) return false;
+  if (F.walk && walkMin(distanceM(origin, s)) > F.walk) return false;
+  if (F.dine === "dine" && s.dineIn !== "是") return false;
+  if (F.dine === "take" && s.takeout !== "是") return false;
+  if (F.meals.size && !s.mealTypes.some((m) => F.meals.has(m))) return false;
+  if (F.cuisines.size && !s.cuisines.some((c) => F.cuisines.has(c))) return false;
+  for (const id of F.flags) { const f = FLAGS.find((x) => x.id === id); if (f && !f.test(s)) return false; }
+  return true;
+}
+
+function clearFilters() {
+  F.budget = 0; F.walk = 0; F.dine = ""; F.meals.clear(); F.cuisines.clear(); F.flags.clear();
+}
+
+/* 清單上方的快速篩選列 */
+function renderChips() {
+  const row = $("chipRow");
+  row.replaceChildren();
+  const main = el("button", "chip main");
+  main.type = "button";
+  main.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+  main.append(document.createTextNode("篩選"));
+  const n = activeCount();
+  if (n) main.append(el("span", "n", String(n)));
+  main.setAttribute("aria-label", n ? `篩選，已選 ${n} 個條件` : "篩選");
+  main.addEventListener("click", openFilters);
+  row.append(main);
+  for (const id of QUICK) {
+    const f = FLAGS.find((x) => x.id === id);
+    const b = el("button", "chip", f.label);
+    b.type = "button";
+    b.setAttribute("aria-pressed", F.flags.has(id) ? "true" : "false");
+    b.addEventListener("click", () => {
+      F.flags.has(id) ? F.flags.delete(id) : F.flags.add(id);
+      applyFilters();
+    });
+    row.append(b);
+  }
+}
+
+function applyFilters() {
+  renderChips();
+  renderList();
+  if (document.body.classList.contains("filter-open")) renderFilterSheet();
+}
+
+/* 完整篩選面板 */
+function optButton(label, on, onClick, count) {
+  const b = el("button", "f-opt", label);
+  b.type = "button";
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  if (count != null) b.append(el("span", "c", String(count)));
+  b.addEventListener("click", onClick);
+  return b;
+}
+function section(title, hint, opts) {
+  const sec = el("div", "f-sec");
+  const h = el("h3", null, title);
+  if (hint) h.append(el("small", null, hint));
+  const wrap = el("div", "f-opts");
+  opts.forEach((o) => wrap.append(o));
+  sec.append(h, wrap);
+  return sec;
+}
+function renderFilterSheet() {
+  const box = $("filterSheet");
+  const keepScroll = box.querySelector(".f-body")?.scrollTop || 0;
+  box.replaceChildren();
+
+  const head = el("div", "f-head");
+  const t = el("h2", null, "篩選");
+  t.id = "filterTitle";
+  const close = el("button", "close");
+  close.type = "button";
+  close.style.position = "static";
+  close.setAttribute("aria-label", "關閉篩選");
+  close.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  close.addEventListener("click", closeFilters);
+  head.append(t, close);
+
+  const body = el("div", "f-body");
+  const one = (key, v) => () => { F[key] = F[key] === v ? (typeof v === "number" ? 0 : "") : v; applyFilters(); };
+  const toggle = (set, v) => () => { set.has(v) ? set.delete(v) : set.add(v); applyFilters(); };
+
+  body.append(section("預算", "每人一餐", BUDGETS.map((b) =>
+    optButton(b ? `${b} 元內` : "不限", F.budget === b, () => { F.budget = b; applyFilters(); }))));
+  body.append(section("走路時間", origin.isUser ? "從你的位置" : "從南京復興站", WALKS.map((w) =>
+    optButton(w ? `${w} 分鐘內` : "不限", F.walk === w, () => { F.walk = w; applyFilters(); }))));
+
+  const mealCount = new Map(), cuisineCount = new Map();
+  shops.forEach((s) => {
+    s.mealTypes.forEach((m) => mealCount.set(m, (mealCount.get(m) || 0) + 1));
+    s.cuisines.forEach((c) => cuisineCount.set(c, (cuisineCount.get(c) || 0) + 1));
+  });
+  const meals = [...MEAL_ORDER.filter((m) => mealCount.has(m)), ...[...mealCount.keys()].filter((m) => !MEAL_ORDER.includes(m))];
+  body.append(section("想吃什麼", "可多選", meals.map((m) => optButton(m, F.meals.has(m), toggle(F.meals, m), mealCount.get(m)))));
+  const cuisines = [...CUISINE_ORDER.filter((c) => cuisineCount.has(c)), ...[...cuisineCount.keys()].filter((c) => !CUISINE_ORDER.includes(c))];
+  body.append(section("料理類型", "可多選", cuisines.map((c) => optButton(c, F.cuisines.has(c), toggle(F.cuisines, c), cuisineCount.get(c)))));
+
+  body.append(section("內用或外帶", null, [
+    optButton("內用", F.dine === "dine", one("dine", "dine")),
+    optButton("外帶", F.dine === "take", one("dine", "take"))
+  ]));
+  body.append(section("其他條件", "可多選", FLAGS.map((f) => optButton(f.label, F.flags.has(f.id), toggle(F.flags, f.id)))));
+
+  const foot = el("div", "f-foot");
+  const clear = el("button", "btn secondary", "清除");
+  clear.type = "button";
+  clear.addEventListener("click", () => { clearFilters(); applyFilters(); });
+  const n = shops.filter(matches).length;
+  const go = el("button", "btn primary", n ? `看 ${n} 家` : "沒有符合的店");
+  go.type = "button";
+  go.addEventListener("click", closeFilters);
+  foot.append(clear, go);
+
+  box.append(head, body, foot);
+  body.scrollTop = keepScroll;
+}
+let filterReturnFocus = null;
+function openFilters() {
+  filterReturnFocus = document.activeElement;
+  document.body.classList.add("filter-open");
+  renderFilterSheet();
+  $("filterSheet").querySelector(".close").focus({ preventScroll: true });
+}
+function closeFilters() {
+  if (!document.body.classList.contains("filter-open")) return;
+  document.body.classList.remove("filter-open");
+  if (filterReturnFocus && filterReturnFocus.isConnected) filterReturnFocus.focus({ preventScroll: true });
+  else $("chipRow").querySelector(".chip")?.focus({ preventScroll: true });
+}
+$("filterBackdrop").addEventListener("click", closeFilters);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeFilters(); });
+
 /* 搜尋：店名、料理類型、標籤、推薦餐點；可以用空白分開多個關鍵字 */
 let query = "";
 function matches(s) {
+  if (!passFilters(s)) return false;
   if (!query) return true;
-  const text = [s.name, s.signature, ...s.tags, ...s.warns].join(" ").toLowerCase();
+  const text = [s.name, s.signature, ...s.tags, ...s.warns, ...s.mealTypes, ...s.dishes].join(" ").toLowerCase();
   return query.split(/\s+/).every((w) => text.includes(w));
 }
 $("searchInput").addEventListener("input", (e) => {
@@ -722,13 +937,23 @@ function renderList() {
   list.classList.toggle("grid", layout === "grid");
   cards.clear();
   const shown = shops.filter(matches);
-  $("countText").textContent = query ? `${shown.length} / ${shops.length} 家` : `${shops.length} 家`;
+  $("countText").textContent = (query || activeCount()) ? `${shown.length} / ${shops.length} 家` : `${shops.length} 家`;
   // 地圖上只顯示符合搜尋的店
   markers.forEach((m, k) => { m.marker.map = shown.some((s) => s.key === k) ? map : null; });
   scheduleLabels();
   if (!shown.length) {
-    const li = el("li", "empty", `找不到「${$("searchInput").value.trim()}」，換個關鍵字試試看。`);
+    const li = el("li", "empty");
     li.style.gridColumn = "1 / -1";
+    if (activeCount()) {
+      li.append(el("p", null, "沒有符合條件的店，試試少選一個條件。"));
+      li.firstChild.style.margin = "0 0 12px";
+      const b = el("button", "btn secondary", "清除篩選");
+      b.type = "button";
+      b.addEventListener("click", () => { clearFilters(); applyFilters(); });
+      li.append(b);
+    } else {
+      li.textContent = `找不到「${$("searchInput").value.trim()}」，換個關鍵字試試看。`;
+    }
     list.append(li);
     return;
   }
@@ -914,10 +1139,11 @@ function fillDetail(box, s, topRow, withId) {
   headWrap.append(head);
   box.append(headWrap);
 
-  if (s.reason || s.signature) {
+  if (s.reason || s.signature || s.dishes.length) {
     const b = el("div", "box");
     if (s.reason) { const d = el("div"); d.append(el("span", "label", "收錄理由"), el("p", "text", s.reason)); b.append(d); }
     if (s.signature) { const d = el("div"); d.append(el("span", "label", "推薦餐點"), el("p", "dish", s.signature)); b.append(d); }
+    if (s.dishes.length) { const d = el("div"); d.append(el("span", "label", "有賣"), el("p", "text", s.dishes.join("、"))); b.append(d); }
     box.append(b);
   }
 
@@ -1326,6 +1552,7 @@ function loadMaps() {
 }
 
 window.initMap = initMap;
+renderChips();
 route();
 const dataReady = loadShops();
 loadMaps();
