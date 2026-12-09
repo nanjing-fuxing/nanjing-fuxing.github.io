@@ -301,6 +301,7 @@
     .grab { display: none; }
     .find-bar { padding-top: 14px; }
     #listScroll { overflow-y: auto !important; }
+    #detailScroll { flex: 1; min-height: 0; overflow-y: auto !important; padding-top: 12px; }
   }
 
   /* ---------- 彈出式店家詳情（收藏頁、電腦版）：畫面中央的圓角小卡，四周留白、後面變灰 ---------- */
@@ -1030,15 +1031,8 @@ function selectShop(key, { from }) {
   setPinActive(key);
   if (map) map.panTo({ lat: s.lat, lng: s.lng });
 
-  if (!isWide()) {
-    // 手機：在同一個面板裡換成店家詳情
-    openPanelDetail(s, from);
-  } else if (from === "map") {
-    // 電腦點標記 → 清單捲到對應的卡片並框起來
-    cards.get(key)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  } else {
-    openSheet(s);
-  }
+  // 手機和電腦都一樣：清單那一欄換成店家資訊卡，地圖保留，上方可以「返回清單」
+  openPanelDetail(s, from);
 }
 
 /* ======================================================
@@ -1245,7 +1239,7 @@ let listMemory = null;
 function openPanelDetail(s, from) {
   const pane = $("listPane");
   if (pane.dataset.mode !== "detail") {
-    listMemory = { scrollY: window.scrollY, from };
+    listMemory = { scrollY: window.scrollY, listTop: $("listScroll").scrollTop, from };
     history.pushState({ lunchDetail: true }, "");   // 讓手機的返回手勢回到清單
   }
   const box = $("detailScroll");
@@ -1275,6 +1269,11 @@ function closePanelDetail() {
   listMemory = null;
   // 從清單點進來的：回到剛剛捲到的位置；從地圖點進來的：回到看得到地圖的位置
   window.scrollTo(0, mem.from === "map" ? 0 : mem.scrollY);
+  // 電腦版：清單欄回到剛剛捲到的位置，並把剛剛看的那家捲進畫面
+  if (isWide()) {
+    $("listScroll").scrollTop = mem.listTop || 0;
+    cards.get(activeKey)?.scrollIntoView({ block: "nearest" });
+  }
   cards.get(activeKey)?.focus({ preventScroll: true });
 }
 window.addEventListener("popstate", closePanelDetail);
@@ -1439,7 +1438,6 @@ function setTopH() {
 setTopH();
 
 window.addEventListener("resize", () => {
-  if (isWide() && inDetail()) closePanelDetail();
   setTopH();
   document.body.classList.toggle("lock", currentView === "find" && isWide());
 });
