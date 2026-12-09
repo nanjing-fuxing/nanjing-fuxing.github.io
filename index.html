@@ -205,7 +205,7 @@
   .empty { background: var(--card); border-radius: var(--radius); padding: 28px 22px; font-size: 17px; font-weight: 500; line-height: 1.7; color: var(--ink-2); }
 
   /* 地圖標記下方的店名 */
-  .mk { position: relative; }
+  .mk { position: relative; width: max-content; }   /* 寬度只等於標記本身，店名才會緊貼在標記右邊 */
   .mk-label {
     position: absolute; left: 100%; top: 4px; margin-left: 3px; pointer-events: none;
     white-space: nowrap; font: 700 13px "Noto Sans TC", sans-serif; color: #E0701A;
@@ -213,7 +213,8 @@
     text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff,
                  0 -1.5px 0 #fff, 0 1.5px 0 #fff, -1.5px 0 0 #fff, 1.5px 0 0 #fff;
   }
-  #map.hide-labels .mk:not(.is-active) .mk-label { display: none; }
+  .mk-label.lbl-hide { visibility: hidden; }
+  #map.zooming .mk:not(.is-active) .mk-label { visibility: hidden; }
   .mk.is-active .mk-label { color: #C5221F; font-size: 14px; top: 8px; }
 
   /* 使用者位置（藍點） */
@@ -451,8 +452,8 @@ const STATION = { lat: 25.052116, lng: 121.544034, name: "南京復興站" }; //
 /* 地圖標記顏色 */
 /* 地圖 ID：換成自己在 Google Cloud 建立的地圖 ID，才能隱藏地圖上其他店家的名稱 */
 const MAP_ID = "73332c4525328d1794ff480f";
-/* 放大到這個程度以上，才在標記下方顯示店名（太小時名字會疊在一起） */
-const LABEL_ZOOM = 17;
+/* 放大到這個程度以上才顯示店名；店名之間會互相避開，放不下的先不顯示（放大後空間夠了就會出現） */
+const LABEL_ZOOM = 16;
 
 const PIN = {
   rec:    { background: "#F7A24C", borderColor: "#1A1A1A", glyphColor: "#1A1A1A", glyph: "推" },
@@ -720,6 +721,7 @@ function renderList() {
   $("countText").textContent = query ? `${shown.length} / ${shops.length} 家` : `${shops.length} 家`;
   // 地圖上只顯示符合搜尋的店
   markers.forEach((m, k) => { m.marker.map = shown.some((s) => s.key === k) ? map : null; });
+  scheduleLabels();
   if (!shown.length) {
     const li = el("li", "empty", `找不到「${$("searchInput").value.trim()}」，換個關鍵字試試看。`);
     li.style.gridColumn = "1 / -1";
@@ -774,6 +776,7 @@ function setPinActive(key) {
     if (m.wrap) m.wrap.classList.toggle("is-active", on);
     m.marker.zIndex = on ? 999 : null;
   });
+  scheduleLabels();
 }
 
 function selectShop(key, { from }) {
@@ -799,6 +802,34 @@ function selectShop(key, { from }) {
    店家詳情
    ====================================================== */
 let lastFocus = null;
+
+/* 店名避讓：照優先順序（選到的店 → 推薦 → 距離近）一個一個放，
+   跟已經放好的店名或別的標記重疊就先不顯示 */
+let labelFrame = 0;
+function scheduleLabels() {
+  cancelAnimationFrame(labelFrame);
+  labelFrame = requestAnimationFrame(() => requestAnimationFrame(layoutLabels));
+}
+function layoutLabels() {
+  if (!map) return;
+  const zoomOK = map.getZoom() >= LABEL_ZOOM;
+  const rank = new Map(shops.map((s, i) => [s.key, i]));
+  const live = [...markers.entries()].filter(([, m]) => m.marker.map && m.wrap);
+  const pins = live.map(([, m]) => ({ el: m.pin.element, r: m.pin.element.getBoundingClientRect() }));
+  const hit = (a, b, pad) => a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
+  live.sort((a, b) => ((b[0] === activeKey) - (a[0] === activeKey)) || (rank.get(a[0]) - rank.get(b[0])));
+  const placed = [];
+  for (const [k, m] of live) {
+    const lab = m.wrap.querySelector(".mk-label");
+    const r = lab.getBoundingClientRect();
+    let show = k === activeKey;
+    if (!show && zoomOK && r.width) {
+      show = !placed.some((p) => hit(r, p, 3)) && !pins.some((p) => p.el !== m.pin.element && hit(r, p.r, 0));
+    }
+    lab.classList.toggle("lbl-hide", !show);
+    if (show) placed.push(r);
+  }
+}
 
 /* 地圖上的短店名：拿掉括號裡的分店名，太長的截斷 */
 function shortName(n) {
@@ -1232,9 +1263,9 @@ async function initMap() {
     marker.addListener("click", () => selectShop(s.key, { from: "map" }));
     markers.set(s.key, { marker, pin, base, glyphEl, wrap });
   });
-  const syncLabels = () => $("map").classList.toggle("hide-labels", map.getZoom() < LABEL_ZOOM);
-  map.addListener("zoom_changed", syncLabels);
-  syncLabels();
+  // 縮放中先藏店名，停下來後再重新排，避免縮放時字疊在一起
+  map.addListener("zoom_changed", () => $("map").classList.add("zooming"));
+  map.addListener("idle", () => { $("map").classList.remove("zooming"); scheduleLabels(); });
   renderList();   // 依搜尋條件決定哪些標記要顯示
   if (activeKey) setPinActive(activeKey);
   showMe();
