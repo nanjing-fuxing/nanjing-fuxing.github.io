@@ -647,6 +647,7 @@ function toShop(o, index) {
     dineIn: o.dine_in,
     takeout: o.takeout,
     cuisines: splitMulti(o.cuisine),
+    staples: splitMulti(o.staple),   // 飯、麵、其他
     priceMin: pMin,
     healthy: o.healthy === "是",
     temp,
@@ -777,17 +778,18 @@ const FLAGS = [
   { id: "nomin",   label: "無低消",       test: (s) => s.minSpend !== "" && Number(s.minSpend) === 0 },
   { id: "cold",    label: "冷食",         test: (s) => s.temp.includes("冷食"), inCuisine: true }
 ];
-const QUICK = ["rec", "takeRes", "healthy"];   // 放在清單上方、一按就篩的條件
+const QUICK = ["rec", "takeRes"];   // 放在清單上方、一按就篩的條件
 
-const F = { budget: 0, walk: 0, dine: new Set(), meals: new Set(), cuisines: new Set(), flags: new Set() };
+const F = { budget: 0, walk: 0, dine: new Set(), staples: new Set(), meals: new Set(), cuisines: new Set(), flags: new Set() };
 const activeCount = () =>
-  (F.budget ? 1 : 0) + (F.walk ? 1 : 0) + F.dine.size + F.meals.size + F.cuisines.size + F.flags.size;
+  (F.budget ? 1 : 0) + (F.walk ? 1 : 0) + F.dine.size + F.staples.size + F.meals.size + F.cuisines.size + F.flags.size;
 
 function passFilters(s) {
   if (F.budget && !(Number.isFinite(s.priceMin) && s.priceMin <= F.budget)) return false;
   if (F.walk && walkMin(distanceM(origin, s)) > F.walk) return false;
   // 內用、外帶可複選：選了的方式之中，有一種符合就算
   if (F.dine.size && !((F.dine.has("dine") && s.dineIn === "是") || (F.dine.has("take") && s.takeout === "是"))) return false;
+  if (F.staples.size && !s.staples.some((x) => F.staples.has(x))) return false;
   if (F.meals.size && !s.mealTypes.some((m) => F.meals.has(m))) return false;
   if (F.cuisines.size && !s.cuisines.some((c) => F.cuisines.has(c))) return false;
   for (const id of F.flags) { const f = FLAGS.find((x) => x.id === id); if (f && !f.test(s)) return false; }
@@ -795,7 +797,7 @@ function passFilters(s) {
 }
 
 function clearFilters() {
-  F.budget = 0; F.walk = 0; F.dine.clear(); F.meals.clear(); F.cuisines.clear(); F.flags.clear();
+  F.budget = 0; F.walk = 0; F.dine.clear(); F.staples.clear(); F.meals.clear(); F.cuisines.clear(); F.flags.clear();
 }
 
 /* 清單上方的快速篩選列 */
@@ -877,6 +879,11 @@ function renderFilterSheet() {
     s.mealTypes.forEach((m) => mealCount.set(m, (mealCount.get(m) || 0) + 1));
     s.cuisines.forEach((c) => cuisineCount.set(c, (cuisineCount.get(c) || 0) + 1));
   });
+  // 飯、麵、其他（staple 欄）
+  const stapleCount = (x) => shops.filter((s) => s.staples.includes(x)).length;
+  body.append(section("飯或麵", "可多選", ["飯", "麵", "其他"].map((x) =>
+    optButton(x, F.staples.has(x), toggle(F.staples, x), stapleCount(x)))));
+
   // 餐點型態（meal_type）放在資訊卡的標籤，不放在篩選
   const cuisines = [...CUISINE_ORDER.filter((c) => cuisineCount.has(c)), ...[...cuisineCount.keys()].filter((c) => !CUISINE_ORDER.includes(c))];
   const flagCount = (f) => shops.filter(f.test).length;
