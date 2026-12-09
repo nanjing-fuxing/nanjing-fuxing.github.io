@@ -1062,8 +1062,8 @@ function layoutLabels() {
   const zoomOK = map.getZoom() >= LABEL_ZOOM;
   const rank = new Map(shops.map((s, i) => [s.key, i]));
   const live = [...markers.entries()].filter(([, m]) => m.marker.map && m.wrap);
-  // 別人的標記只算中間一小塊：店名稍微壓到標記邊緣沒關係，密集的地方才能早點出現名字
-  const PIN_CORE = window.PIN_CORE ?? 0.35;
+  // 別人的標記算整個標記：店名不可以壓到任何一個標記
+  const PIN_CORE = window.PIN_CORE ?? 0;
   const pins = live.map(([, m]) => {
     const r = m.pin.element.getBoundingClientRect(), dx = r.width * PIN_CORE, dy = r.height * PIN_CORE;
     return { el: m.pin.element, r: { left: r.left + dx, right: r.right - dx, top: r.top + dy, bottom: r.bottom - dy } };
@@ -1077,8 +1077,9 @@ function layoutLabels() {
   const placed = [];
   const nowShown = new Set();
   let notReady = false;
-  const fits = (r, m, keep) => !placed.some((p) => hit(r, p, 3)) &&
-    (keep || !pins.some((p) => p.el !== m.pin.element && hit(r, p.r, 0)));
+  // 店名和店名之間至少留 8px，店名和標記之間至少留 3px
+  const fits = (r, m) => !placed.some((p) => hit(r, p, 8)) &&
+    !pins.some((p) => p.el !== m.pin.element && hit(r, p.r, 3));
   for (const [k, m] of live) {
     const lab = m.wrap.querySelector(".mk-label");
     // 先試上次的位置（比較穩定），再依序試右、左、下、上
@@ -1089,11 +1090,21 @@ function layoutLabels() {
       if (pos !== "r") lab.classList.add("pos-" + pos);
       const r = lab.getBoundingClientRect();
       if (!r.width) { notReady = true; break; }   // 還沒畫到畫面上，稍後再排一次
-      if (k === activeKey && pos === tries[0]) { show = true; rect = r; m.labelPos = pos; }
-      // 剛剛已經顯示、而且還在原位置的店名：只要不跟別的店名重疊就留著，避免放大時忽隱忽現
-      const keep = shownLabels.has(k) && pos === m.labelPos;
-      if (!show && zoomOK && fits(r, m, keep)) { show = true; rect = r; m.labelPos = pos; }
-      if (show) break;
+      // 選到的店不管縮放都顯示；其他店要放得下才顯示（剛剛已經顯示的店排在前面，比較不會忽隱忽現）
+      if ((zoomOK || k === activeKey) && fits(r, m)) { show = true; rect = r; m.labelPos = pos; break; }
+    }
+    if (!show && k === activeKey && !notReady) {   // 選到的店四個位置都擠：還是要顯示，挑壓到最少標記的位置
+      let best = null;
+      for (const pos of ["r", "l", "b", "t"]) {
+        lab.classList.remove("pos-l", "pos-b", "pos-t");
+        if (pos !== "r") lab.classList.add("pos-" + pos);
+        const r = lab.getBoundingClientRect();
+        const n = pins.filter((p) => p.el !== m.pin.element && hit(r, p.r, 0)).length;
+        if (!best || n < best.n) best = { pos, n, r };
+      }
+      lab.classList.remove("pos-l", "pos-b", "pos-t");
+      if (best.pos !== "r") lab.classList.add("pos-" + best.pos);
+      show = true; rect = best.r; m.labelPos = best.pos;
     }
     if (!show) {   // 都放不下：位置回到上次的，隱藏
       lab.classList.remove("pos-l", "pos-b", "pos-t");
