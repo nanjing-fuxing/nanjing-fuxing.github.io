@@ -1589,6 +1589,12 @@ renderChips();
 route();
 const dataReady = loadShops();
 loadMaps();
+/* 頂部橘色那一條：除了右邊的按鈕，點哪裡都回到首頁 */
+$("topbar").addEventListener("click", (e) => {
+  if (e.target.closest("button, nav, .topnav, a:not(.brand)")) return;
+  if (!e.target.closest(".brand")) location.hash = "#home";
+});
+$("topbar").style.cursor = "pointer";
 </script>
 </body>
 </html>
