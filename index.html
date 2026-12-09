@@ -819,9 +819,11 @@ function layoutLabels() {
   const hit = (a, b, pad) => a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
   live.sort((a, b) => ((b[0] === activeKey) - (a[0] === activeKey)) || (rank.get(a[0]) - rank.get(b[0])));
   const placed = [];
+  let notReady = false;
   for (const [k, m] of live) {
     const lab = m.wrap.querySelector(".mk-label");
     const r = lab.getBoundingClientRect();
+    if (!r.width) notReady = true;   // 還沒畫到畫面上，先不顯示，稍後再排一次
     let show = k === activeKey;
     if (!show && zoomOK && r.width) {
       show = !placed.some((p) => hit(r, p, 3)) && !pins.some((p) => p.el !== m.pin.element && hit(r, p.r, 0));
@@ -829,6 +831,7 @@ function layoutLabels() {
     lab.classList.toggle("lbl-hide", !show);
     if (show) placed.push(r);
   }
+  if (notReady) setTimeout(scheduleLabels, 300);
 }
 
 /* 地圖上的短店名：拿掉括號裡的分店名，太長的截斷 */
@@ -1258,7 +1261,7 @@ async function initMap() {
     const pin = new PinEl({ ...base, glyph: glyphEl || undefined });
     // 標記＋店名：店名用絕對定位放在標記下方，不影響標記尖端對準的位置
     const wrap = el("div", "mk");
-    wrap.append(pin.element, el("span", "mk-label", shortName(s.name)));
+    wrap.append(pin.element, el("span", "mk-label lbl-hide", shortName(s.name)));
     const marker = new AdvancedMarker({ map, position: { lat: s.lat, lng: s.lng }, title: s.name, content: wrap });
     marker.addListener("click", () => selectShop(s.key, { from: "map" }));
     markers.set(s.key, { marker, pin, base, glyphEl, wrap });
@@ -1266,6 +1269,10 @@ async function initMap() {
   // 縮放中先藏店名，停下來後再重新排，避免縮放時字疊在一起
   map.addListener("zoom_changed", () => $("map").classList.add("zooming"));
   map.addListener("idle", () => { $("map").classList.remove("zooming"); scheduleLabels(); });
+  // 地圖第一次載入完成時也要排一次（標記剛放上去時可能還量不到位置）
+  google.maps.event.addListenerOnce(map, "tilesloaded", scheduleLabels);
+  setTimeout(scheduleLabels, 800);
+  setTimeout(scheduleLabels, 2000);
   renderList();   // 依搜尋條件決定哪些標記要顯示
   if (activeKey) setPinActive(activeKey);
   showMe();
