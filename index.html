@@ -913,9 +913,9 @@ function renderFilterSheet() {
   const toggle = (set, v) => () => { set.has(v) ? set.delete(v) : set.add(v); applyFilters(); };
 
   body.append(section("預算", "每人一餐", BUDGETS.map((b) =>
-    optButton(b ? `${b} 元內` : "不限", F.budget === b, () => { F.budget = b; applyFilters(); }))));
+    optButton(b ? `${b} 元內` : "不限", F.budget === b, () => { F.budget = F.budget === b ? 0 : b; applyFilters(); }))));
   body.append(section("走路時間", origin.isUser ? "從你的位置" : "從南京復興站", WALKS.map((w) =>
-    optButton(w ? `${w} 分鐘內` : "不限", F.walk === w, () => { F.walk = w; applyFilters(); }))));
+    optButton(w ? `${w} 分鐘內` : "不限", F.walk === w, () => { F.walk = F.walk === w ? 0 : w; applyFilters(); }))));
 
   const mealCount = new Map(), cuisineCount = new Map();
   shops.forEach((s) => {
