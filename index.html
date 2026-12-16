@@ -122,9 +122,23 @@
   .q-result .k { font-size: 15px; font-weight: 700; }
   .q-result .nm { font-size: 28px; font-weight: 700; line-height: 1.3; min-height: 1.3em; }
   .q-result .nm.spin { opacity: .55; }
+  .q-result { cursor: pointer; }
+  .q-result .more { font-size: 14px; font-weight: 700; color: var(--ink); margin-top: 2px; }
+  @media (hover: hover) { .q-result:hover { box-shadow: 0 6px 18px rgba(0,0,0,.12); } }
   .q-result .meta { font-size: 16px; font-weight: 500; color: var(--ink-2); }
   .q-result .why { font-size: 16px; line-height: 1.6; margin: 4px 0 0; }
-  .q-note { font-size: 14px; color: var(--ink-2); background: var(--card); border-radius: 14px; padding: 10px 14px; margin: 0; }
+  .q-note { font-size: 14px; color: var(--ink-2); background: var(--card); border-radius: 14px; padding: 10px 14px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  .q-note p { margin: 0; }
+  .q-result { cursor: pointer; }
+  .q-hint { font-size: 14px; font-weight: 700; margin-top: 2px; }
+  .q-more { align-self: stretch; display: flex; justify-content: space-between; align-items: center; border: 0; background: none; padding: 4px 0; font: 700 15px "Noto Sans TC", sans-serif; color: var(--ink); cursor: pointer; }
+  .q-more::after { content: "展開 ⌄"; font-size: 14px; }
+  .q-more[aria-expanded="true"]::after { content: "收合 ⌃"; }
+  .q-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .q-list button { width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: none; padding: 10px 0; cursor: pointer; display: flex; flex-direction: column; gap: 2px; font-family: inherit; }
+  .q-list .n { font-size: 16px; font-weight: 700; color: var(--ink); }
+  .q-list .m { font-size: 13px; color: var(--ink-2); }
+  .q-list .picked .n::after { content: "　← 抽中"; color: var(--orange); font-size: 13px; }
   .q-acts { display: flex; flex-wrap: wrap; gap: 10px; }
   .q-acts .btn { flex: 1 1 140px; }
   @media (min-width: 900px) { .entries { grid-template-columns: 1fr 1fr; } }
@@ -1885,8 +1899,31 @@ function drawQuiz(animate) {
   card.append(nm, el("span", "meta", [distanceText(s), s.price].filter(Boolean).join(" · ")));
   if (s.tags.length) { const t = el("div", "tags"); s.tags.forEach((x) => t.append(el("span", "tag", x))); card.append(t); }
   if (s.reason) card.append(el("p", "why", s.reason));
+  card.append(el("span", "more", "點卡片看店家資訊 ›"));
+  // 點整張結果卡片也能打開資訊卡（輪播中先不能點）
+  card.setAttribute("role", "button"); card.tabIndex = 0;
+  card.setAttribute("aria-label", `看 ${s.name} 的店家資訊`);
+  const openIt = () => { if (!nm.classList.contains("spin")) openSheet(s); };
+  card.addEventListener("click", openIt);
+  card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openIt(); } });
 
-  const info = el("p", "q-note", (quiz.relaxed.length ? `條件有點挑，幫你放寬了：${quiz.relaxed.join("、")}。` : "") + `符合的有 ${pool.length} 家。`);
+  const info = el("div", "q-note");
+  if (quiz.relaxed.length) info.append(el("p", null, `條件有點挑，幫你放寬了：${quiz.relaxed.join("、")}。`));
+  // 符合的店：可以展開看全部，點了打開資訊卡
+  const more = el("button", "q-more", `符合的有 ${pool.length} 家`);
+  more.type = "button"; more.setAttribute("aria-expanded", "false");
+  const list = el("ul", "q-list"); list.hidden = true;
+  [...pool].sort((a, b) => (a === s ? -1 : b === s ? 1 : 0)).forEach((x) => {
+    const li = el("li"); const b = el("button", null); b.type = "button";
+    b.append(el("span", "n", x.name), el("span", "m", [distanceText(x), x.price].filter(Boolean).join(" · ")));
+    if (x === s) b.classList.add("picked");
+    b.addEventListener("click", () => openSheet(x));
+    li.append(b); list.append(li);
+  });
+  more.addEventListener("click", () => {
+    list.hidden = !list.hidden; more.setAttribute("aria-expanded", String(!list.hidden));
+  });
+  info.append(more, list);
   const acts = el("div", "q-acts");
   const see = el("button", "btn primary", "就決定是你了"); see.type = "button";
   see.addEventListener("click", () => openSheet(s));
