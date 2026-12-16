@@ -91,6 +91,42 @@
     border: 1.5px dashed var(--ink); font-size: 14px; font-weight: 700; color: var(--ink) !important;
   }
   .small { font-size: 14px; font-weight: 500; color: var(--ink-2); }
+  /* 幫我選 */
+  .q-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .q-back { height: 40px; padding: 0 14px 0 8px; border: none; background: none; font: 700 15px "Noto Sans TC", sans-serif; color: var(--ink); cursor: pointer; display: flex; align-items: center; gap: 4px; }
+  .q-back[hidden] { display: none; }
+  .q-step { font-size: 15px; font-weight: 700; color: var(--ink-2); }
+  .q-bar { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .q-bar i { display: block; height: 100%; background: var(--orange); border-radius: 999px; transition: width .25s; }
+  .q-title { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.3; }
+  /* 題目欄：黃底，捲動時固定在上面 */
+  .q-head {
+    position: sticky; top: var(--top-h); z-index: 3; background: var(--yellow);
+    margin: -28px -20px 0; padding: 12px 20px 20px; border-radius: 0 0 24px 24px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .q-head .q-bar { background: rgba(255,255,255,.65); }
+  .q-head .q-bar i { background: var(--ink); }
+  .q-head .q-step { color: var(--ink); }
+  /* 選項：一條一條，選項多就往下捲 */
+  .q-opts { display: flex; flex-direction: column; gap: 10px; }
+  .q-opts .q-opt { width: 100%; min-height: 58px; border-radius: 16px; text-align: left; padding: 0 22px; }
+  .q-opt {
+    min-height: 52px; padding: 0 20px; border-radius: 999px; border: 2px solid var(--ink); background: #fff;
+    font: 700 17px "Noto Sans TC", sans-serif; color: var(--ink); cursor: pointer;
+  }
+  @media (hover: hover) { .q-opt:hover { background: var(--yellow); border-color: var(--yellow); } }
+  .q-opt:active { background: var(--yellow); border-color: var(--yellow); }
+  .q-opt.any { border-style: dashed; border-color: #B8B0A0; color: var(--ink-2); font-weight: 500; }
+  .q-result { background: var(--yellow); border-radius: var(--radius); padding: 24px 22px; display: flex; flex-direction: column; gap: 10px; }
+  .q-result .k { font-size: 15px; font-weight: 700; }
+  .q-result .nm { font-size: 28px; font-weight: 700; line-height: 1.3; min-height: 1.3em; }
+  .q-result .nm.spin { opacity: .55; }
+  .q-result .meta { font-size: 16px; font-weight: 500; color: var(--ink-2); }
+  .q-result .why { font-size: 16px; line-height: 1.6; margin: 4px 0 0; }
+  .q-note { font-size: 14px; color: var(--ink-2); background: var(--card); border-radius: 14px; padding: 10px 14px; margin: 0; }
+  .q-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+  .q-acts .btn { flex: 1 1 140px; }
   @media (min-width: 900px) { .entries { grid-template-columns: 1fr 1fr; } }
 
   /* 關於 */
@@ -386,6 +422,7 @@
   <a class="brand" href="#home" aria-label="回到首頁"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%23E0701A%22/%3E%3Cpath%20d%3D%22M12%2033h40a20%2020%200%200%201-40%200z%22%20fill%3D%22%23fff%22/%3E%3Crect%20x%3D%2224%22%20y%3D%2251%22%20width%3D%2216%22%20height%3D%224%22%20rx%3D%222%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M26%2027c-3-4%203-6%200-11M38%2027c-3-4%203-6%200-11%22%20stroke%3D%22%23FFD23F%22%20stroke-width%3D%224%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E" alt="">今天吃什麼？</a>
   <nav class="topnav" aria-label="主要頁面">
     <a href="#home" data-nav="home">首頁</a>
+    <a href="#quiz" data-nav="quiz">幫我選</a>
     <a href="#find" data-nav="find">找店</a>
     <a href="#fav" data-nav="fav">收藏</a>
     <a href="#about" data-nav="about">關於</a>
@@ -402,11 +439,11 @@
     <h1 class="hero-title">今天吃什麼？<span class="hero-sub">美食復興計畫</span></h1>
     <p class="lead" id="homeLead">南京復興站走路 15 分鐘內，編輯整理過的店</p>
     <div class="entries">
-      <div class="entry quiz">
+      <a class="entry quiz" href="#quiz">
         <b>幫我選</b>
-        <span>回答 4 題，幫你抽一家</span>
-        <span class="soon">製作中，即將推出</span>
-      </div>
+        <span>回答 5 題，幫你抽一家</span>
+        <span class="go">開始</span>
+      </a>
       <a class="entry find" href="#find">
         <b>我自己挑</b>
         <span>照距離、價格、想吃的自己看</span>
@@ -415,6 +452,11 @@
     </div>
     <span class="small" id="homeUpdated"></span>
   </div>
+</section>
+
+<!-- 幫我選（測驗＋抽一家） -->
+<section class="view" id="view-quiz" aria-label="幫我選" hidden>
+  <div class="page" id="quizBox"></div>
 </section>
 
 <!-- 找店 -->
@@ -489,6 +531,7 @@
     </button>
   </div>
   <a href="#home" data-nav="home" tabindex="-1">首頁</a>
+  <a href="#quiz" data-nav="quiz" tabindex="-1">幫我選</a>
   <a href="#find" data-nav="find" tabindex="-1">找店</a>
   <a href="#fav" data-nav="fav" tabindex="-1">收藏</a>
   <a href="#about" data-nav="about" tabindex="-1">關於</a>
@@ -1428,7 +1471,7 @@ document.addEventListener("keydown", (e) => {
 /* ======================================================
    頁面切換（網址 #home、#find、#fav、#about）
    ====================================================== */
-const VIEWS = ["home", "find", "fav", "about"];
+const VIEWS = ["home", "quiz", "find", "fav", "about"];
 let currentView = "home";
 
 function route() {
@@ -1445,6 +1488,7 @@ function route() {
   closeSheet();
   closePanelDetail();
   if (currentView === "fav") renderFavorites();
+  if (currentView === "quiz") startQuiz();
 }
 window.addEventListener("hashchange", route);
 
@@ -1713,6 +1757,159 @@ function loadMaps() {
   document.head.appendChild(s);
 }
 
+/* ======================================================
+   幫我選：5 題測驗 → 從符合的店裡抽一家
+   ====================================================== */
+const quiz = { step: 0, ans: {}, pool: [], pick: null, relaxed: [] };
+function quizQuestions() {
+  const count = (fn) => (x) => shops.filter((s) => fn(s, x)).length;
+  const byCount = (arr, c) => arr.sort((a, b) => c(b) - c(a));
+  const staples = [...new Set(shops.flatMap((s) => s.staples))];
+  const sc = count((s, x) => s.staples.includes(x));
+  const stapleOpts = staples.sort((a, b) => {
+    const g = (x) => (x === "飯" ? 0 : x === "麵" ? 1 : 2);
+    return (g(a) - g(b)) || (sc(b) - sc(a));
+  });
+  // 料理分成五區，選項比較短；試算表出現新的料理類型時，沒被歸類的會自動放進「歐美」以外的單獨選項
+  const known = new Set(CUISINE_GROUPS.flatMap((g) => g.v));
+  const extra = byCount([...new Set(shops.flatMap((s) => s.cuisines))].filter((c) => c !== "健康餐" && c !== "冷食" && !known.has(c)), count((s, x) => s.cuisines.includes(x)));
+  const cuisineOpts = [...CUISINE_GROUPS.map((g) => ({ v: g.v, t: g.t })), ...extra.map((x) => ({ v: [x], t: x }))]
+    .filter((o) => shops.some((s) => s.cuisines.some((c) => o.v.includes(c))));
+  return [
+    { id: "staple", title: "今天的胃想被什麼填滿？", opts: stapleOpts.map((x) => ({ v: x, t: x })) },
+    { id: "cuisine", title: "如果午餐是一趟小旅行，你想去哪？", opts: cuisineOpts },
+    { id: "budget", title: "錢包今天的心情是？", opts: [100, 150, 200].map((b) => ({ v: b, t: `${b} 元內` })) },
+    { id: "way", title: "這餐想怎麼吃？", opts: [{ v: "dine", t: "內用" }, { v: "take", t: "外帶" }] },
+    { id: "people", title: "今天跟誰一起吃？", opts: [{ v: "1", t: "自己" }, { v: "3", t: "2–5 人" }, { v: "6", t: "6 人以上" }], noAny: true },
+  ];
+}
+const CUISINE_GROUPS = [
+  { t: "台式・中式", v: ["台式", "中式", "港式"] },
+  { t: "日式", v: ["日式"] },
+  { t: "韓式", v: ["韓式"] },
+  { t: "東南亞", v: ["越式", "泰式"] },
+  { t: "歐美", v: ["義式", "美式", "法式", "德式", "歐式"] },
+];
+const QUIZ_TEST = {
+  staple: (s, v) => s.staples.includes(v),
+  cuisine: (s, v) => s.cuisines.some((c) => v.includes(c)),
+  budget: (s, v) => s.priceMin != null && s.priceMin <= v,
+  way: (s, v) => (v === "dine" ? s.dineIn === "是" : s.takeout === "是"),
+  // 6 人以上：只要座位 6 席以上的店；外帶的話人數不影響
+  people: (s, v) => v !== "6" || quiz.ans.way === "take" || s.seats === "是",
+};
+const QUIZ_LABEL = { staple: "主食", cuisine: "料理", budget: "預算", way: "內用或外帶", people: "人數" };
+
+function startQuiz() { quiz.step = 0; quiz.ans = {}; quiz.pick = null; renderQuiz(); }
+
+function quizMatch(ans) {
+  return shops.filter((s) => Object.entries(ans).every(([k, v]) => v == null || QUIZ_TEST[k](s, v)));
+}
+/* 沒有店符合時自動放寬：從最後一題往前放寬（預算先放寬一級再不限） */
+function quizPool() {
+  const ans = { ...quiz.ans };
+  const relaxed = [];
+  let pool = quizMatch(ans);
+  const order = ["people", "way", "budget", "cuisine", "staple"];
+  // 先試只放寬「一個」條件就有店的做法，盡量保留其他條件
+  if (!pool.length) {
+    for (const k of order) {
+      if (ans[k] == null) continue;
+      if (k === "budget") {
+        const b = [150, 200, 300].find((x) => x > ans.budget && quizMatch({ ...ans, budget: x }).length);
+        if (b) { quiz.pool = quizMatch({ ...ans, budget: b }); quiz.relaxed = [`預算到 ${b} 元內`]; return; }
+      }
+      const one = quizMatch({ ...ans, [k]: null });
+      if (one.length) { quiz.pool = one; quiz.relaxed = [`${QUIZ_LABEL[k]}不限`]; return; }
+    }
+  }
+  for (const k of order) {
+    if (pool.length) break;
+    if (ans[k] == null) continue;
+    if (k === "budget") {
+      for (const b of [150, 200, 300]) {
+        if (b <= ans.budget) continue;
+        pool = quizMatch({ ...ans, budget: b });
+        if (pool.length) { relaxed.push(`預算到 ${b} 元內`); ans.budget = b; break; }
+      }
+      if (pool.length) break;
+    }
+    relaxed.push(`${QUIZ_LABEL[k]}不限`);
+    ans[k] = null;
+    pool = quizMatch(ans);
+  }
+  quiz.pool = pool; quiz.relaxed = relaxed;
+}
+
+function renderQuiz() {
+  const box = $("quizBox");
+  box.replaceChildren();
+  const Q = quizQuestions();
+  if (!shops.length) { box.append(el("p", "lead", "店家資料載入中…")); setTimeout(() => currentView === "quiz" && renderQuiz(), 600); return; }
+  if (quiz.step < Q.length) {
+    const q = Q[quiz.step];
+    const top = el("div", "q-top");
+    const back = el("button", "q-back");
+    back.type = "button";
+    back.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>上一題';
+    back.hidden = quiz.step === 0;
+    back.addEventListener("click", () => { quiz.step--; renderQuiz(); });
+    top.append(back, el("span", "q-step", `${quiz.step + 1} / ${Q.length}`));
+    const bar = el("div", "q-bar"); const fill = el("i"); fill.style.width = `${(quiz.step / Q.length) * 100}%`; bar.append(fill);
+    const opts = el("div", "q-opts");
+    const choose = (v) => () => { quiz.ans[q.id] = v; quiz.step++; renderQuiz(); };
+    q.opts.forEach((o) => { const b = el("button", "q-opt", o.t); b.type = "button"; b.addEventListener("click", choose(o.v)); opts.append(b); });
+    if (!q.noAny) { const b = el("button", "q-opt any", "都可以"); b.type = "button"; b.addEventListener("click", choose(null)); opts.append(b); }
+    const head = el("div", "q-head");
+    head.append(top, bar, el("h1", "q-title", q.title));
+    box.append(head, opts);
+    window.scrollTo(0, 0);
+    return;
+  }
+  // 結果
+  quizPool();
+  drawQuiz(true);
+}
+
+function drawQuiz(animate) {
+  const box = $("quizBox");
+  box.replaceChildren();
+  const pool = quiz.pool;
+  const prev = quiz.pick;
+  const others = pool.filter((s) => s !== prev);
+  quiz.pick = (others.length ? others : pool)[Math.floor(Math.random() * (others.length || pool.length))];
+  const s = quiz.pick;
+
+  const card = el("div", "q-result");
+  const nm = el("div", "nm", s.name);
+  card.append(nm, el("span", "meta", [distanceText(s), s.price].filter(Boolean).join(" · ")));
+  if (s.tags.length) { const t = el("div", "tags"); s.tags.forEach((x) => t.append(el("span", "tag", x))); card.append(t); }
+  if (s.reason) card.append(el("p", "why", s.reason));
+
+  const info = el("p", "q-note", (quiz.relaxed.length ? `條件有點挑，幫你放寬了：${quiz.relaxed.join("、")}。` : "") + `符合的有 ${pool.length} 家。`);
+  const acts = el("div", "q-acts");
+  const see = el("button", "btn primary", "就決定是你了"); see.type = "button";
+  see.addEventListener("click", () => openSheet(s));
+  const again = el("button", "btn yellow", "再抽一次"); again.type = "button";
+  again.disabled = pool.length < 2;
+  if (pool.length < 2) again.textContent = "只有這一家";
+  again.addEventListener("click", () => drawQuiz(true));
+  const redo = el("button", "btn secondary", "重新回答"); redo.type = "button";
+  redo.addEventListener("click", startQuiz);
+  acts.append(see, again, redo);
+  box.append(el("h1", null, "今天就吃這家！"), card, info, acts);
+  window.scrollTo(0, 0);
+
+  // 抽籤動畫：店名快速輪播一下再停在結果
+  if (animate && pool.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    let i = 0; nm.classList.add("spin"); see.disabled = again.disabled = true;
+    const tick = () => {
+      if (i++ < 12) { nm.textContent = pool[Math.floor(Math.random() * pool.length)].name; setTimeout(tick, 40 + i * 8); }
+      else { nm.textContent = s.name; nm.classList.remove("spin"); see.disabled = false; again.disabled = pool.length < 2; }
+    };
+    tick();
+  }
+}
 window.initMap = initMap;
 renderChips();
 route();
@@ -1724,6 +1921,7 @@ $("topbar").addEventListener("click", (e) => {
   if (!e.target.closest(".brand")) location.hash = "#home";
 });
 $("topbar").style.cursor = "pointer";
+
 </script>
 </body>
 </html>
