@@ -1543,12 +1543,16 @@ $("grab").addEventListener("click", () => {
   let startY = 0, startScroll = 0, dragging = false;
   pane.addEventListener("pointerdown", (e) => {
     if (e.pointerType !== "mouse" || e.button !== 0 || isWide()) return;
-    const head = e.target.closest(".panel-head, .sheet-head");
-    if (!head || !pane.contains(head)) return;
-    if (e.target.closest("input, a, select, textarea, button:not(.grab)")) return;
+    // 清單任何地方都可以按住拖（卡片、按鈕也可以；只是點一下的話照常當點擊）
+    if (e.target.closest("input, select, textarea, #searchInput")) return;
     dragging = true; dragMoved = false; startY = e.clientY; startScroll = window.scrollY;
     document.body.style.userSelect = "none";
   });
+  // 拖曳結束後的那一下「點擊」不算：避免拖完清單就打開某家店
+  pane.addEventListener("click", (e) => {
+    if (dragMoved && e.target.closest("#listPane") && !e.target.closest("#grab")) { e.stopPropagation(); e.preventDefault(); dragMoved = false; }
+  }, true);
+  pane.addEventListener("dragstart", (e) => e.preventDefault());   // 不要拖出連結或圖片的殘影
   window.addEventListener("pointermove", (e) => {
     if (!dragging) return;
     const dy = e.clientY - startY;
@@ -1561,8 +1565,9 @@ $("grab").addEventListener("click", () => {
     if (!dragMoved) return;
     const dy = e.clientY - startY;
     // 放開時：往上拉超過一點就整個拉開，往下拉就收回去看地圖（像 Google 地圖）
-    if (dy < -40) scrollPanel("open", true);
-    else if (dy > 40 && window.scrollY <= panelTopScroll() + 5) scrollPanel("map", true);
+    // 只有在清單還沒完全拉開、或拉回到頂端時才自動吸附；清單裡面往下捲就照手放開的位置停
+    if (dy < -40 && startScroll < panelTopScroll() - 5) scrollPanel("open", true);
+    else if (dy > 40 && startScroll <= panelTopScroll() + 5) scrollPanel("map", true);
   });
 })();
 
