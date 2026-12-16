@@ -358,12 +358,19 @@
   .heart svg path { fill: none; stroke: var(--ink); }
   .heart[aria-pressed="true"] { border-color: #F4C7CB; background: #FFF1F2; }
   .heart[aria-pressed="true"] svg path { fill: #E5484D; stroke: #E5484D; }
+  .like { margin-left: auto; }
+  .like + .heart { margin-left: 8px; }
+  .like svg path { fill: none; stroke: var(--ink); }
+  .like[aria-pressed="true"] { border-color: #F7C58C; background: #FFF4E5; }
+  .like[aria-pressed="true"] svg path { fill: #E0701A; stroke: #E0701A; }
+  .text.note { color: var(--muted); font-size: 14px; margin-top: -4px; }
   .btn.soft { background: #fff; color: var(--ink); border-color: var(--line); }
   .btn.soft[aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); }
   .btn .sub { font-weight: 500; }
   /* 「在 Google 地圖開啟」字比較多，給它比較寬的按鈕 */
   .btn-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 10px; }
   .btn-row .btn { padding: 6px 10px; text-align: center; white-space: nowrap; }
+  .btn-row.even { grid-template-columns: 1fr 1fr; }
   .kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 16px; font-weight: 500; }
   .kv > span:first-child { color: var(--ink-2); flex-shrink: 0; }
   .pays { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
@@ -507,6 +514,9 @@ const STATION = { lat: 25.052116, lng: 121.544034, name: "南京復興站" }; //
 /* 地圖 ID：換成自己在 Google Cloud 建立的地圖 ID，才能隱藏地圖上其他店家的名稱 */
 const MAP_ID = "73332c4525328d1794ff480f";
 /* 回報表單：Google 表單「取得預先填入的連結」，店名填 XXX、店家編號填 S000 後複製貼在這裡；留空就不顯示回報按鈕 */
+// 「我要推薦」：按讚時在背景把店名送進這份 Google 表單（店家推薦）
+const LIKE_FORM = "https://docs.google.com/forms/d/e/1FAIpQLScCyZFaWcnGNohztbOg7KXYkWh_8xy5Yu1wCNRzJvxmHCBgPQ/formResponse";
+const LIKE_ENTRY = "entry.1873405458";
 const FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdmTpyF9m_XQPMA_9bgBdY8m0nnU4KjdFbD6e2rbWpSh11cGA/viewform?usp=pp_url&entry.447326743=XXX";
 /* 放大到這個程度以上才顯示店名；店名之間會互相避開，放不下的先不顯示（放大後空間夠了就會出現） */
 const LABEL_ZOOM = 16;
@@ -518,8 +528,8 @@ const PIN = {
   active: { background: "#EA4335", borderColor: "#B31412", glyphColor: "#FFFFFF" }   // 點到的店：Google 地圖的紅色
 };
 const HEART_PATH = "M12 20s-7.5-4.6-9.2-9.1C1.7 7.8 3.6 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.4 0 5.3 3.3 4.2 6.4C19.5 15.4 12 20 12 20z";
-/* 標記只有四種：一般（黃、圓點）、推薦（橘、推）、已收藏（粉底白心）、點選中（紅、白點） */
-function pinBase(s) { return favorites.has(s.key) ? PIN.fav : s.recommended ? PIN.rec : PIN.normal; }
+/* 標記只有三種：一般（黃、圓點）、已收藏（粉底白心）、點選中（紅、白點） */
+function pinBase(s) { return favorites.has(s.key) ? PIN.fav : PIN.normal; }   // 地圖上先不標「推」
 function pinGlyph(s, active) {
   if (active) return undefined;   // 點選中：一律是紅底白點
   if (favorites.has(s.key)) {
@@ -528,7 +538,7 @@ function pinGlyph(s, active) {
     g.innerHTML = `<path d="${HEART_PATH}" fill="#FFFFFF"/>`;
     return g;
   }
-  if (s.recommended) {
+  if (false) {   // 「推」先不顯示在地圖上
     const t = el("span", null, PIN.rec.glyph);   // 「推」用粗體文字元素，才能控制字重
     t.style.cssText = `font:700 14px "Noto Sans TC",sans-serif;color:${PIN.rec.glyphColor}`;
     return t;
@@ -670,14 +680,15 @@ function toShop(o, index) {
     signature: clean(o.signature),
     mealTypes, dishes,
     phone: phoneDigits(o.phone),
-    line: safeUrl(o.order_line),
-    web: safeUrl(o.order_web),
+    dineLink: safeUrl(o.dine_in_link),     // 內用訂位連結
+    takeLink: safeUrl(o.takeout_link),     // 外帶預訂連結
     mapsUrl: safeUrl(o.maps_url) ||
       "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(clean(o.name)),
     dineIn: o.dine_in,
     takeout: o.takeout,
     cuisines: splitMulti(o.cuisine),
-    staples: splitMulti(o.staple),   // 飯、麵、其他
+    staples: splitMulti(o.staple),   // 飯、麵、餃類、沙拉…
+    stapleNote: clean(o.staple_note || ""),
     priceMin: pMin,
     healthy: o.healthy === "是",
     temp,
@@ -913,7 +924,13 @@ function renderFilterSheet() {
   });
   // 飯、麵、其他（staple 欄）
   const stapleCount = (x) => shops.filter((s) => s.staples.includes(x)).length;
-  body.append(section("飯或麵", "可多選", ["飯", "麵", "其他"].map((x) =>
+  // 主食：飯、麵排前面，其他種類（沙拉、麵包、餃類…）照試算表 staple 欄自動產生，店多的排前面
+  const stapleOpts = [...new Set(shops.flatMap((s) => s.staples))]
+    .sort((a, b) => {
+      const g = (x) => (x === "飯" ? 0 : x === "麵" ? 1 : 2);
+      return (g(a) - g(b)) || (stapleCount(b) - stapleCount(a));
+    });
+  body.append(section("主食", "可多選", stapleOpts.map((x) =>
     optButton(x, F.staples.has(x), toggle(F.staples, x), stapleCount(x)))));
 
   // 餐點型態（meal_type）放在資訊卡的標籤，不放在篩選
@@ -1165,6 +1182,31 @@ function makeHeart(s) {
   return b;
 }
 
+/* 「我要推薦」讚按鈕：按下就在背景送出一筆到 Google 表單，同一支手機每家店只算一次 */
+let liked = new Set();
+try { liked = new Set(JSON.parse(localStorage.getItem("lunchmap-liked") || "[]")); } catch (e) {}
+function makeLike(s) {
+  const b = el("button", "heart like");
+  b.type = "button";
+  b.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H3V10h4zm2 10V10l4.5-7c1.4 0 2.3 1.2 2 2.5L14.8 9H20c1.2 0 2.1 1.1 1.9 2.3l-1.4 7c-.2 1-1 1.7-2 1.7H9z"/></svg>';
+  const sync = () => {
+    const on = liked.has(s.key);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.setAttribute("aria-label", on ? "已推薦這家店" : "我要推薦這家店");
+    b.title = on ? "已推薦" : "我要推薦";
+  };
+  b.addEventListener("click", () => {
+    if (liked.has(s.key)) return;   // 已經推薦過：不重複送出
+    liked.add(s.key);
+    try { localStorage.setItem("lunchmap-liked", JSON.stringify([...liked])); } catch (e) {}
+    document.querySelectorAll(".like").forEach((x) => x.dispatchEvent(new Event("likesync")));
+    fetch(LIKE_FORM, { method: "POST", mode: "no-cors", body: new URLSearchParams({ [LIKE_ENTRY]: s.name }) }).catch(() => {});
+  });
+  b.addEventListener("likesync", sync);
+  sync();
+  return b;
+}
+
 /* 把店家詳情的內容放進 box；topRow 是最上面那一列（把手、關閉或返回） */
 function fillDetail(box, s, topRow, withId) {
   const headWrap = el("div", "sheet-head");
@@ -1177,7 +1219,7 @@ function fillDetail(box, s, topRow, withId) {
   if (withId) h.id = "sheetName";
   hr.append(h);
   if (s.recommended) hr.append(el("span", "badge", "推薦"));
-  hr.append(makeHeart(s));
+  hr.append(makeLike(s), makeHeart(s));
   head.append(hr, el("span", "meta", [distanceText(s), s.price].filter(Boolean).join(" · ")));
   if (s.tags.length || s.warns.length) {
     const tags = el("div", "tags");
@@ -1188,28 +1230,41 @@ function fillDetail(box, s, topRow, withId) {
   headWrap.append(head);
   box.append(headWrap);
 
-  if (s.reason || s.signature || s.dishes.length) {
+  if (s.reason || s.signature || s.dishes.length || s.stapleNote) {
     const b = el("div", "box");
     if (s.reason) { const d = el("div"); d.append(el("span", "label", "收錄理由"), el("p", "text", s.reason)); b.append(d); }
     if (s.signature) { const d = el("div"); d.append(el("span", "label", "推薦餐點"), el("p", "dish", s.signature)); b.append(d); }
     if (s.dishes.length) { const d = el("div"); d.append(el("span", "label", "有賣"), el("p", "text", s.dishes.join("、"))); b.append(d); }
+    if (s.stapleNote) b.append(el("p", "text note", s.stapleNote));
     box.append(b);
   }
 
-  // 按鈕：LINE → 網頁 → 電話，第一個有的當主按鈕
+  // 按鈕：內用訂位、外帶預訂分開（同一個連結就合成一顆），LINE 連結用綠色；最後是電話
   const actions = el("div", "actions");
+  const isLine = (u) => /\/\/([a-z0-9-]+\.)*(line\.me|lin\.ee)\//i.test(u);
   const links = [];
-  if (s.line) links.push({ href: s.line, text: "LINE 預訂", ext: true, line: true });
-  if (s.web) links.push({ href: s.web, text: "預訂／點餐網頁", ext: true });
-  if (s.phone) links.push({ href: "tel:" + s.phone, text: links.length ? "打電話" : "打電話預訂", sub: phoneDisplay(s.phone) });
-  links.forEach((l, i) => {
-    const a = el("a", "btn " + (l.line ? "line" : i === 0 ? "primary" : "secondary"));
-    a.href = l.href;
-    if (l.ext) { a.target = "_blank"; a.rel = "noopener"; }
+  if (s.dineLink && s.dineLink === s.takeLink) links.push({ href: s.dineLink, text: "內用訂位／外帶預訂" });
+  else {
+    if (s.dineLink) links.push({ href: s.dineLink, text: "內用訂位" });
+    if (s.takeLink) links.push({ href: s.takeLink, text: "外帶預訂" });
+  }
+  let firstDark = true;
+  const mk = (l) => {
+    const line = isLine(l.href);
+    const a = el("a", "btn " + (line ? "line" : firstDark ? "primary" : "secondary"));
+    if (!line) firstDark = false;
+    a.href = l.href; a.target = "_blank"; a.rel = "noopener";
     a.append(el("span", null, l.text));
-    if (l.sub) a.append(el("span", "sub", l.sub));
+    return a;
+  };
+  if (links.length === 2) { const row = el("div", "btn-row even"); links.forEach((l) => row.append(mk(l))); actions.append(row); }
+  else links.forEach((l) => actions.append(mk(l)));
+  if (s.phone) {
+    const a = el("a", "btn " + (links.length ? "secondary" : "primary"));
+    a.href = "tel:" + s.phone;
+    a.append(el("span", null, links.length ? "打電話" : "打電話預訂"), el("span", "sub", phoneDisplay(s.phone)));
     actions.append(a);
-  });
+  }
   // 同一行兩個按鈕：在 Google 地圖開啟（看評論、照片）＋步行導航（從目前位置帶路）
   const mapRow = el("div", "btn-row");
   const g = el("a", "btn yellow", "在 Google 地圖開啟");
