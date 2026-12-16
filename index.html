@@ -1531,9 +1531,40 @@ function scrollPanel(where, smooth) {
   window.scrollTo({ top: y, behavior: smooth ? "smooth" : "auto" });
 }
 /* 點把手：面板收著就拉開，拉開了就收回去看地圖 */
+let dragMoved = false;
 $("grab").addEventListener("click", () => {
+  if (dragMoved) { dragMoved = false; return; }   // 剛剛是拖曳，不當成點擊
   scrollPanel(window.scrollY < panelTopScroll() - 10 ? "open" : "map", true);
 });
+
+/* 電腦開窄視窗（清單在地圖下面）時，可以用滑鼠按住清單上方往上拉、往下拉，跟手機用手指一樣 */
+(function mouseDragPanel() {
+  const pane = $("listPane");
+  let startY = 0, startScroll = 0, dragging = false;
+  pane.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0 || isWide()) return;
+    const head = e.target.closest(".panel-head, .sheet-head");
+    if (!head || !pane.contains(head)) return;
+    if (e.target.closest("input, a, select, textarea, button:not(.grab)")) return;
+    dragging = true; dragMoved = false; startY = e.clientY; startScroll = window.scrollY;
+    document.body.style.userSelect = "none";
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dy = e.clientY - startY;
+    if (Math.abs(dy) > 4) dragMoved = true;
+    if (dragMoved) window.scrollTo(0, Math.max(0, startScroll - dy));
+  });
+  window.addEventListener("pointerup", (e) => {
+    if (!dragging) return;
+    dragging = false; document.body.style.userSelect = "";
+    if (!dragMoved) return;
+    const dy = e.clientY - startY;
+    // 放開時：往上拉超過一點就整個拉開，往下拉就收回去看地圖（像 Google 地圖）
+    if (dy < -40) scrollPanel("open", true);
+    else if (dy > 40 && window.scrollY <= panelTopScroll() + 5) scrollPanel("map", true);
+  });
+})();
 
 /* 量標題列高度，給 CSS 用 */
 function setTopH() {
