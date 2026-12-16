@@ -139,6 +139,7 @@
   }
   .chip[aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); }
   .chip.main { border-color: var(--ink); }
+  .chip.clear { background: var(--ink); border-color: var(--ink); color: #fff; white-space: pre; }
   .chip .n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
   /* 篩選面板：畫面中央的圓角卡片 */
   #filterBackdrop { position: fixed; inset: 0; background: rgba(26,26,26,.5); display: none; z-index: 30; }
@@ -852,10 +853,17 @@ function renderChips() {
   main.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
   main.append(document.createTextNode("篩選"));
   const n = activeCount();
-  if (n) main.append(el("span", "n", String(n)));
   main.setAttribute("aria-label", n ? `篩選，已選 ${n} 個條件` : "篩選");
   main.addEventListener("click", openFilters);
   row.append(main);
+  if (n) {
+    // 有篩選時，「篩選」右邊多一顆「已選 2 ✕」，點它就清除全部條件
+    const x = el("button", "chip clear", `已選 ${n}  ✕`);
+    x.type = "button";
+    x.setAttribute("aria-label", `清除 ${n} 個篩選條件`);
+    x.addEventListener("click", () => { clearFilters(); applyFilters(); });
+    row.insertBefore(x, main.nextSibling);
+  }
   for (const id of QUICK) {
     const f = FLAGS.find((x) => x.id === id);
     const b = el("button", "chip", f.label);
