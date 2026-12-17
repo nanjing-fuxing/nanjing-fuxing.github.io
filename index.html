@@ -127,6 +127,18 @@
   @media (hover: hover) { .q-result:hover { box-shadow: 0 6px 18px rgba(0,0,0,.12); } }
   .q-result .meta { font-size: 16px; font-weight: 500; color: var(--ink-2); }
   .q-result .why { font-size: 16px; line-height: 1.6; margin: 4px 0 0; }
+  .wheel-wrap { position: relative; width: min(340px, 88vw); aspect-ratio: 1; margin: 4px auto 0; }
+  .wheel { width: 100%; height: 100%; display: block; overflow: visible; }
+  .wheel-rot { transform-origin: 150px 150px; transform-box: view-box; }
+  .wheel-label { font: 700 14px "Noto Sans TC", sans-serif; fill: #1A1A1A; }
+  .wheel-label.sm { font-size: 12px; }
+  .wheel-pointer { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); width: 0; height: 0;
+    border-left: 15px solid transparent; border-right: 15px solid transparent; border-top: 26px solid var(--ink); filter: drop-shadow(0 2px 0 #fff); }
+  .wheel-btn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 26%; aspect-ratio: 1; border-radius: 50%;
+    border: 4px solid #fff; background: var(--ink); color: #fff; font: 700 22px "Noto Sans TC", sans-serif; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  .wheel-btn:disabled { opacity: .85; cursor: default; }
+  .wheel-res { display: flex; flex-direction: column; gap: 14px; }
+  .wheel-res:empty { display: none; }
   .q-note { font-size: 14px; color: var(--ink-2); background: var(--card); border-radius: 14px; padding: 10px 14px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
   .q-note p { margin: 0; }
   .q-result { cursor: pointer; }
@@ -1884,70 +1896,136 @@ function renderQuiz() {
   }
   // 結果
   quizPool();
-  drawQuiz(true);
+  drawQuiz();
 }
 
-function drawQuiz(animate) {
+/* 結果：轉盤。轉盤上最多放 12 家（符合的店比較多時隨機挑 12 家），點中間的「轉！」開始轉 */
+const WHEEL_MAX = 12;
+const WHEEL_COLORS = ["#FFD23F", "#F7A24C", "#FFFFFF"];
+function wheelName(n) {
+  let t = n.split(/[（(【\[]|\s[-–·・_]|[-–_·・．]/)[0].trim() || n;
+  if (/[\u4e00-\u9fff]/.test(t.split(/\s/)[0])) t = t.split(/\s/)[0];   // 中文店名後面空一格接分店名：去掉分店
+  // 依字寬截斷：中文算 1 格、英數算 0.55 格，最多約 6 格（不要被中間的按鈕蓋到）
+  let w = 0, out = "";
+  for (const ch of t) { w += /[\x00-\xff]/.test(ch) ? 0.55 : 1; if (w > 6) return out.trim() + "…"; out += ch; }
+  return out;
+}
+function drawQuiz() {
   const box = $("quizBox");
   box.replaceChildren();
   const pool = quiz.pool;
-  const prev = quiz.pick;
-  const others = pool.filter((s) => s !== prev);
-  quiz.pick = (others.length ? others : pool)[Math.floor(Math.random() * (others.length || pool.length))];
-  const s = quiz.pick;
+  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  const items = shuffled.slice(0, WHEEL_MAX);
+  const n = items.length, seg = 360 / n;
+  quiz.rot = 0;
 
-  const card = el("div", "q-result");
-  const nm = el("div", "nm", s.name);
-  card.append(nm, el("span", "meta", [distanceText(s), s.price].filter(Boolean).join(" · ")));
-  if (s.tags.length) { const t = el("div", "tags"); s.tags.forEach((x) => t.append(el("span", "tag", x))); card.append(t); }
-  if (s.tried && s.reason) card.append(el("p", "why", s.reason));
-  card.append(el("span", "more", "點卡片看店家資訊 ›"));
-  // 點整張結果卡片也能打開資訊卡（輪播中先不能點）
-  card.setAttribute("role", "button"); card.tabIndex = 0;
-  card.setAttribute("aria-label", `看 ${s.name} 的店家資訊`);
-  const openIt = () => { if (!nm.classList.contains("spin")) openSheet(s); };
-  card.addEventListener("click", openIt);
-  card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openIt(); } });
+  // 轉盤（SVG）
+  const NS = "http://www.w3.org/2000/svg", C = 150, R = 146;
+  const wrap = el("div", "wheel-wrap");
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 300 300"); svg.setAttribute("class", "wheel"); svg.setAttribute("aria-hidden", "true");
+  const g = document.createElementNS(NS, "g"); g.setAttribute("class", "wheel-rot");
+  const pt = (deg, r) => [C + r * Math.sin(deg * Math.PI / 180), C - r * Math.cos(deg * Math.PI / 180)];
+  items.forEach((x, i) => {
+    const a0 = i * seg, a1 = (i + 1) * seg;
+    let fill = WHEEL_COLORS[i % 3];
+    if (i === n - 1 && n % 3 === 1 && n > 1) fill = "#FFE89A";   // 最後一格別跟第一格同色
+    if (n === 1) {
+      const c = document.createElementNS(NS, "circle");
+      c.setAttribute("cx", C); c.setAttribute("cy", C); c.setAttribute("r", R); c.setAttribute("fill", fill);
+      c.setAttribute("stroke", "#1A1A1A"); c.setAttribute("stroke-width", "2"); g.append(c);
+    } else {
+      const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R);
+      const path = document.createElementNS(NS, "path");
+      path.setAttribute("d", `M${C},${C} L${x0},${y0} A${R},${R} 0 ${seg > 180 ? 1 : 0} 1 ${x1},${y1} Z`);
+      path.setAttribute("fill", fill); path.setAttribute("stroke", "#1A1A1A"); path.setAttribute("stroke-width", "2");
+      g.append(path);
+    }
+    const t = document.createElementNS(NS, "text");
+    const mid = a0 + seg / 2;
+    t.setAttribute("transform", `rotate(${mid - 90} ${C} ${C})`);
+    t.setAttribute("x", C + R - 12); t.setAttribute("y", C);
+    t.setAttribute("text-anchor", "end"); t.setAttribute("dominant-baseline", "central");
+    t.setAttribute("class", "wheel-label" + (n > 8 ? " sm" : ""));
+    t.textContent = wheelName(x.name);
+    g.append(t);
+  });
+  const ring = document.createElementNS(NS, "circle");
+  ring.setAttribute("cx", C); ring.setAttribute("cy", C); ring.setAttribute("r", R); ring.setAttribute("fill", "none");
+  ring.setAttribute("stroke", "#1A1A1A"); ring.setAttribute("stroke-width", "4");
+  svg.append(g, ring);
+  const pointer = el("div", "wheel-pointer");
+  const spin = el("button", "wheel-btn", "轉！"); spin.type = "button";
+  spin.setAttribute("aria-label", "轉轉盤，抽一家店");
+  wrap.append(svg, pointer, spin);
 
+  const res = el("div", "wheel-res");   // 轉完才出現
   const info = el("div", "q-note");
   if (quiz.relaxed.length) info.append(el("p", null, `條件有點挑，幫你放寬了：${quiz.relaxed.join("、")}。`));
-  // 符合的店：可以展開看全部，點了打開資訊卡
+  if (pool.length > WHEEL_MAX) info.append(el("p", null, `符合的店比較多，轉盤上隨機放了 ${WHEEL_MAX} 家。`));
   const more = el("button", "q-more", `符合的有 ${pool.length} 家`);
   more.type = "button"; more.setAttribute("aria-expanded", "false");
   const list = el("ul", "q-list"); list.hidden = true;
-  [...pool].sort((a, b) => (a === s ? -1 : b === s ? 1 : 0)).forEach((x) => {
-    const li = el("li"); const b = el("button", null); b.type = "button";
-    b.append(el("span", "n", x.name), el("span", "m", [distanceText(x), x.price].filter(Boolean).join(" · ")));
-    if (x === s) b.classList.add("picked");
-    b.addEventListener("click", () => openSheet(x));
-    li.append(b); list.append(li);
-  });
-  more.addEventListener("click", () => {
-    list.hidden = !list.hidden; more.setAttribute("aria-expanded", String(!list.hidden));
-  });
+  const drawList = () => {
+    list.replaceChildren();
+    [...pool].sort((a, b) => (a === quiz.pick ? -1 : b === quiz.pick ? 1 : 0)).forEach((x) => {
+      const li = el("li"); const b = el("button", null); b.type = "button";
+      b.append(el("span", "n", x.name), el("span", "m", [distanceText(x), x.price].filter(Boolean).join(" · ")));
+      if (x === quiz.pick) b.classList.add("picked");
+      b.addEventListener("click", () => openSheet(x));
+      li.append(b); list.append(li);
+    });
+  };
+  drawList();
+  more.addEventListener("click", () => { list.hidden = !list.hidden; more.setAttribute("aria-expanded", String(!list.hidden)); });
   info.append(more, list);
-  const acts = el("div", "q-acts");
-  const see = el("button", "btn primary", "就決定是你了"); see.type = "button";
-  see.addEventListener("click", () => openSheet(s));
-  const again = el("button", "btn yellow", "再抽一次"); again.type = "button";
-  again.disabled = pool.length < 2;
-  if (pool.length < 2) again.textContent = "只有這一家";
-  again.addEventListener("click", () => drawQuiz(true));
+
   const redo = el("button", "btn secondary", "重新回答"); redo.type = "button";
   redo.addEventListener("click", startQuiz);
-  acts.append(see, again, redo);
-  box.append(el("h1", null, "今天就吃這家！"), card, info, acts);
+  const title = el("h1", null, "轉一下，今天吃哪家？");
+  box.append(title, wrap, res, info, redo);
   window.scrollTo(0, 0);
 
-  // 抽籤動畫：店名快速輪播一下再停在結果
-  if (animate && pool.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    let i = 0; nm.classList.add("spin"); see.disabled = again.disabled = true;
-    const tick = () => {
-      if (i++ < 12) { nm.textContent = pool[Math.floor(Math.random() * pool.length)].name; setTimeout(tick, 40 + i * 8); }
-      else { nm.textContent = s.name; nm.classList.remove("spin"); see.disabled = false; again.disabled = pool.length < 2; }
-    };
-    tick();
-  }
+  const showResult = (s) => {
+    title.textContent = "今天就吃這家！";
+    res.replaceChildren();
+    const card = el("div", "q-result");
+    card.append(el("div", "nm", s.name), el("span", "meta", [distanceText(s), s.price].filter(Boolean).join(" · ")));
+    if (s.tags.length) { const t = el("div", "tags"); s.tags.forEach((x) => t.append(el("span", "tag", x))); card.append(t); }
+    if (s.tried && s.reason) card.append(el("p", "why", s.reason));
+    card.append(el("span", "more", "點卡片看店家資訊 ›"));
+    card.setAttribute("role", "button"); card.tabIndex = 0;
+    card.setAttribute("aria-label", `看 ${s.name} 的店家資訊`);
+    card.addEventListener("click", () => openSheet(s));
+    card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet(s); } });
+    const acts = el("div", "q-acts");
+    const see = el("button", "btn primary", "就決定是你了"); see.type = "button";
+    see.addEventListener("click", () => openSheet(s));
+    const again = el("button", "btn yellow", n > 1 ? "再轉一次" : "只有這一家"); again.type = "button";
+    again.disabled = n < 2;
+    again.addEventListener("click", () => { wrap.scrollIntoView({ behavior: "smooth", block: "center" }); doSpin(); });
+    acts.append(see, again);
+    res.append(card, acts);
+    drawList();
+    res.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
+  const doSpin = () => {
+    if (spin.disabled) return;
+    spin.disabled = true;
+    // 抽一格；盡量不要連續抽到同一家
+    let i = Math.floor(Math.random() * n);
+    if (n > 1 && items[i] === quiz.pick) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    const mid = i * seg + seg / 2 + (Math.random() - 0.5) * seg * 0.6;
+    const cur = quiz.rot % 360;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    quiz.rot += (reduce ? 360 : 360 * 6) + ((360 - mid - cur) % 360 + 360) % 360;
+    g.style.transition = reduce ? "transform .4s ease-out" : "transform 4.2s cubic-bezier(.12,.75,.15,1)";
+    g.style.transform = `rotate(${quiz.rot}deg)`;
+    quiz.pick = items[i];
+    setTimeout(() => { spin.disabled = false; spin.textContent = "再轉"; showResult(items[i]); }, reduce ? 450 : 4300);
+  };
+  spin.addEventListener("click", doSpin);
 }
 window.initMap = initMap;
 renderChips();
