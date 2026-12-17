@@ -733,6 +733,7 @@ function toShop(o, index) {
     key: clean(o.id) || clean(o.name),
     name: clean(o.name), lat, lng,
     recommended: parseFloat(o.recommend) === 3,
+    tried: [1, 2, 3].includes(parseFloat(o.recommend)),   // 編輯吃過（推薦程度填 1、2、3）
     tags, warns, price,
     reason: o.reason && o.reason !== "待補" ? o.reason : "",
     signature: clean(o.signature),
@@ -1295,9 +1296,10 @@ function fillDetail(box, s, topRow, withId) {
   headWrap.append(head);
   box.append(headWrap);
 
-  if (s.reason || s.signature || s.dishes.length || s.stapleNote) {
+  const showReason = s.tried && s.reason;   // 一句話評語只顯示編輯吃過的店
+  if (showReason || s.signature || s.dishes.length || s.stapleNote) {
     const b = el("div", "box");
-    if (s.reason) { const d = el("div"); d.append(el("span", "label", "收錄理由"), el("p", "text", s.reason)); b.append(d); }
+    if (showReason) { const d = el("div"); d.append(el("span", "label", "收錄理由"), el("p", "text", s.reason)); b.append(d); }
     if (s.signature) { const d = el("div"); d.append(el("span", "label", "推薦餐點"), el("p", "dish", s.signature)); b.append(d); }
     if (s.dishes.length) { const d = el("div"); d.append(el("span", "label", "有賣"), el("p", "text", s.dishes.join("、"))); b.append(d); }
     if (s.stapleNote) b.append(el("p", "text note", s.stapleNote));
@@ -1790,8 +1792,8 @@ function quizQuestions() {
   const cuisineOpts = [...CUISINE_GROUPS.map((g) => ({ v: g.v, t: g.t })), ...extra.map((x) => ({ v: [x], t: x }))]
     .filter((o) => shops.some((s) => s.cuisines.some((c) => o.v.includes(c))));
   return [
-    { id: "staple", title: "今天的胃想被什麼填滿？", opts: stapleOpts.map((x) => ({ v: x, t: x })) },
-    { id: "cuisine", title: "如果午餐是一趟小旅行，你想去哪？", opts: cuisineOpts },
+    { id: "staple", title: "今天感覺想吃什麼？", opts: stapleOpts.map((x) => ({ v: x, t: x })) },
+    { id: "cuisine", title: "想要什麼風格？", opts: cuisineOpts },
     { id: "budget", title: "錢包今天的心情是？", opts: [100, 150, 200].map((b) => ({ v: b, t: `${b} 元內` })) },
     { id: "way", title: "這餐想怎麼吃？", opts: [{ v: "dine", t: "內用" }, { v: "take", t: "外帶" }] },
     { id: "people", title: "今天跟誰一起吃？", opts: [{ v: "1", t: "自己" }, { v: "3", t: "2–5 人" }, { v: "6", t: "6 人以上" }], noAny: true },
@@ -1898,7 +1900,7 @@ function drawQuiz(animate) {
   const nm = el("div", "nm", s.name);
   card.append(nm, el("span", "meta", [distanceText(s), s.price].filter(Boolean).join(" · ")));
   if (s.tags.length) { const t = el("div", "tags"); s.tags.forEach((x) => t.append(el("span", "tag", x))); card.append(t); }
-  if (s.reason) card.append(el("p", "why", s.reason));
+  if (s.tried && s.reason) card.append(el("p", "why", s.reason));
   card.append(el("span", "more", "點卡片看店家資訊 ›"));
   // 點整張結果卡片也能打開資訊卡（輪播中先不能點）
   card.setAttribute("role", "button"); card.tabIndex = 0;
