@@ -110,6 +110,12 @@
   .q-head .q-step { color: var(--ink); }
   /* 選項：一條一條，選項多就往下捲 */
   .q-opts { display: flex; flex-direction: column; gap: 10px; }
+  .q-sub { margin: -6px 0 0; font-size: 14px; font-weight: 700; color: var(--ink-2); }
+  .q-opt[aria-pressed="true"] { background: var(--yellow); border-color: var(--ink); }
+  .q-opt[aria-pressed="true"]::after { content: "✓"; float: right; font-weight: 700; }
+  .q-bottom { position: sticky; bottom: 0; margin: 0 -20px -40px; padding: 12px 20px calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(255,255,255,0), #fff 30%); }
+  .q-next { width: 100%; }
+  .q-next:disabled { opacity: .4; }
   .q-opts .q-opt { width: 100%; min-height: 58px; border-radius: 16px; text-align: left; padding: 0 22px; }
   .q-opt {
     min-height: 52px; padding: 0 20px; border-radius: 999px; border: 2px solid var(--ink); background: #fff;
@@ -1517,7 +1523,12 @@ function route() {
   closePanelDetail();
   if (currentView === "fav") renderFavorites();
   if (currentView === "quiz") startQuiz();
+  if (currentView === "find" && pendingSelect) {
+    const k = pendingSelect; pendingSelect = null;
+    requestAnimationFrame(() => selectShop(k, { from: "quiz" }));
+  }
 }
+let pendingSelect = null;   // 從測驗「就決定是你了」跳到找店頁時，要打開的店
 window.addEventListener("hashchange", route);
 
 /* ======================================================
@@ -1804,8 +1815,8 @@ function quizQuestions() {
   const cuisineOpts = [...CUISINE_GROUPS.map((g) => ({ v: g.v, t: g.t })), ...extra.map((x) => ({ v: [x], t: x }))]
     .filter((o) => shops.some((s) => s.cuisines.some((c) => o.v.includes(c))));
   return [
-    { id: "staple", title: "今天感覺想吃什麼？", opts: stapleOpts.map((x) => ({ v: x, t: x })) },
-    { id: "cuisine", title: "想要什麼風格？", opts: cuisineOpts },
+    { id: "staple", title: "今天感覺想吃什麼？", opts: stapleOpts.map((x) => ({ v: x, t: x })), multi: true },
+    { id: "cuisine", title: "想要什麼風格？", opts: cuisineOpts, multi: true },
     { id: "budget", title: "錢包今天的心情是？", opts: [100, 150, 200].map((b) => ({ v: b, t: `${b} 元內` })) },
     { id: "way", title: "這餐想怎麼吃？", opts: [{ v: "dine", t: "內用" }, { v: "take", t: "外帶" }] },
     { id: "people", title: "今天跟誰一起吃？", opts: [{ v: "1", t: "自己" }, { v: "3", t: "2–5 人" }, { v: "6", t: "6 人以上" }], noAny: true },
@@ -1819,8 +1830,8 @@ const CUISINE_GROUPS = [
   { t: "歐美", v: ["義式", "美式", "法式", "德式", "歐式"] },
 ];
 const QUIZ_TEST = {
-  staple: (s, v) => s.staples.includes(v),
-  cuisine: (s, v) => s.cuisines.some((c) => v.includes(c)),
+  staple: (s, v) => v.some((x) => s.staples.includes(x)),          // 可複選：符合其中一個就算
+  cuisine: (s, v) => s.cuisines.some((c) => v.flat().includes(c)),   // 可複選：v 是幾組料理類型
   budget: (s, v) => s.priceMin != null && s.priceMin <= v,
   way: (s, v) => (v === "dine" ? s.dineIn === "是" : s.takeout === "是"),
   // 6 人以上：只要座位 6 席以上的店；外帶的話人數不影響
@@ -1886,11 +1897,34 @@ function renderQuiz() {
     const bar = el("div", "q-bar"); const fill = el("i"); fill.style.width = `${(quiz.step / Q.length) * 100}%`; bar.append(fill);
     const opts = el("div", "q-opts");
     const choose = (v) => () => { quiz.ans[q.id] = v; quiz.step++; renderQuiz(); };
-    q.opts.forEach((o) => { const b = el("button", "q-opt", o.t); b.type = "button"; b.addEventListener("click", choose(o.v)); opts.append(b); });
-    if (!q.noAny) { const b = el("button", "q-opt any", "都可以"); b.type = "button"; b.addEventListener("click", choose(null)); opts.append(b); }
     const head = el("div", "q-head");
     head.append(top, bar, el("h1", "q-title", q.title));
-    box.append(head, opts);
+    if (q.multi) {
+      // 可複選：點選項會勾選／取消，選好按「下一題」
+      head.append(el("p", "q-sub", "可以複選"));
+      const prev = quiz.ans[q.id] || [];
+      const picked = new Set(q.opts.filter((o) => prev.some((p) => JSON.stringify(p) === JSON.stringify(o.v))).map((o) => o.t));
+      const next = el("button", "btn primary q-next"); next.type = "button";
+      const syncNext = () => { next.disabled = !picked.size; next.textContent = picked.size ? `下一題（已選 ${picked.size}）` : "下一題"; };
+      q.opts.forEach((o) => {
+        const b = el("button", "q-opt", o.t); b.type = "button";
+        b.setAttribute("aria-pressed", String(picked.has(o.t)));
+        b.addEventListener("click", () => {
+          picked.has(o.t) ? picked.delete(o.t) : picked.add(o.t);
+          b.setAttribute("aria-pressed", String(picked.has(o.t))); syncNext();
+        });
+        opts.append(b);
+      });
+      const any = el("button", "q-opt any", "都可以"); any.type = "button"; any.addEventListener("click", choose(null)); opts.append(any);
+      next.addEventListener("click", () => choose(q.opts.filter((o) => picked.has(o.t)).map((o) => o.v))());
+      syncNext();
+      const bottom = el("div", "q-bottom"); bottom.append(next);
+      box.append(head, opts, bottom);
+    } else {
+      q.opts.forEach((o) => { const b = el("button", "q-opt", o.t); b.type = "button"; b.addEventListener("click", choose(o.v)); opts.append(b); });
+      if (!q.noAny) { const b = el("button", "q-opt any", "都可以"); b.type = "button"; b.addEventListener("click", choose(null)); opts.append(b); }
+      box.append(head, opts);
+    }
     window.scrollTo(0, 0);
     return;
   }
@@ -2000,7 +2034,8 @@ function drawQuiz() {
     card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet(s); } });
     const acts = el("div", "q-acts");
     const see = el("button", "btn primary", "就決定是你了"); see.type = "button";
-    see.addEventListener("click", () => openSheet(s));
+    // 跳到找店頁（有地圖），直接打開這家店
+    see.addEventListener("click", () => { pendingSelect = s.key; location.hash = "#find"; });
     const again = el("button", "btn yellow", n > 1 ? "再轉一次" : "只有這一家"); again.type = "button";
     again.disabled = n < 2;
     again.addEventListener("click", () => { wrap.scrollIntoView({ behavior: "smooth", block: "center" }); doSpin(); });
