@@ -541,8 +541,10 @@
   <div class="page">
     <h1>關於</h1>
     <div class="about-box">
-      <h2>評價標準</h2>
-      <p>「推薦」＝編輯吃過、會想再去。其他店我們還在試吃中，之後會陸續更新。</p>
+      <h2>推薦標準</h2>
+      <p>「推薦」是本人推薦：我自己吃過、會想再去的店。</p>
+      <p>「收錄原因」是我吃過之後寫的一句心得，所以只有吃過的店才有；還沒吃過的店會先列出來，之後陸續補上。</p>
+      <p>你也可以在店家資訊按「讚」推薦喜歡的店，之後會參考大家的推薦數調整推薦名單。</p>
     </div>
     <div class="about-box">
       <h2>資料範圍</h2>
@@ -822,7 +824,7 @@ function makeCard(s, onClick) {
 
   const row1 = el("div", "row1");
   row1.append(el("span", "name", s.name));
-  if (s.recommended) row1.append(el("span", "badge", "本人推薦"));
+  if (s.recommended) row1.append(el("span", "badge", "推薦"));
   card.append(row1);
   card.append(el("span", "meta", [distanceText(s), s.price].filter(Boolean).join(" · ")));
 
@@ -842,7 +844,7 @@ function makeTile(s, onClick) {
   const li = el("li");
   const card = el("button", "tile");
   card.type = "button";
-  if (s.recommended) card.append(el("span", "t-badge", "本人推薦"));
+  if (s.recommended) card.append(el("span", "t-badge", "推薦"));
   card.append(el("span", "t-name", s.name));
   const min = walkMin(distanceM(origin, s));
   const pr = s.price.replace("主餐 ", "");
@@ -893,7 +895,7 @@ const CUISINE_ORDER = ["台式","中式","日式","韓式","越式","泰式","�
 const BUDGETS = [0, 100, 150, 200, 300];   // 0 = 不限
 const WALKS = [0, 5, 10];
 const FLAGS = [
-  { id: "rec",     label: "本人推薦",     test: (s) => s.recommended },
+  { id: "rec",     label: "推薦",         test: (s) => s.recommended },
   { id: "takeRes", label: "可外帶預訂",   test: (s) => s.takeoutRes === "是" },
   { id: "dineRes", label: "內用可訂位",   test: (s) => s.dineRes === "是" },
   { id: "seats",   label: "座位 6 席以上", test: (s) => s.seats === "是" },
@@ -1351,7 +1353,7 @@ function fillDetail(box, s, topRow, withId) {
   const h = el("h2", "sheet-name", s.name);
   if (withId) h.id = "sheetName";
   hr.append(h);
-  if (s.recommended) hr.append(el("span", "badge", "本人推薦"));
+  if (s.recommended) hr.append(el("span", "badge", "推薦"));
   hr.append(makeLike(s), makeHeart(s));
   head.append(hr, el("span", "meta", [distanceText(s), s.price].filter(Boolean).join(" · ")));
   if (s.tags.length || s.warns.length) {
