@@ -329,6 +329,7 @@
   }
   .mk-label { transition: opacity .18s ease; }
   .mk-label.lbl-hide { opacity: 0; }   /* 用淡入淡出，不會一閃一閃 */
+  .mk-label:not(.lbl-hide) { pointer-events: auto; cursor: pointer; }   /* 看得到的店名可以點 */
   .mk.is-active .mk-label { color: #C5221F; font-size: 17px; }
   /* 店名位置：預設在右邊；右邊放不下時，改放左邊、下面或上面 */
   .mk-label.pos-l { left: auto; right: 100%; margin-left: 0; margin-right: 3px; }
@@ -1269,6 +1270,24 @@ function makeHeart(s) {
 /* 「我要推薦」讚按鈕：按下就在背景送出一筆到 Google 表單，同一支手機每家店只算一次 */
 let liked = new Set();
 try { liked = new Set(JSON.parse(localStorage.getItem("lunchmap-liked") || "[]")); } catch (e) {}
+/* 分享：手機用系統的分享選單（可以直接傳 LINE），不支援的瀏覽器就複製連結 */
+const SITE_URL = "https://nanjing-fuxing.github.io/";
+function shareUrl(s) { return `${SITE_URL}?shop=${encodeURIComponent(s.key)}#find`; }
+function makeShare(s, text) {
+  const b = el("button", "btn secondary share", "分享給朋友"); b.type = "button";
+  b.addEventListener("click", async () => {
+    const url = shareUrl(s);
+    if (navigator.share) {
+      try { await navigator.share({ title: "今天吃什麼？美食復興計畫", text, url }); } catch (e) {}
+      return;
+    }
+    try { await navigator.clipboard.writeText(`${text}\n${url}`); b.textContent = "已複製連結，貼給朋友吧！"; }
+    catch (e) { prompt("複製這個連結分享給朋友：", url); }
+    setTimeout(() => { b.textContent = "分享給朋友"; }, 2000);
+  });
+  return b;
+}
+
 function makeLike(s) {
   const b = el("button", "heart like");
   b.type = "button";
@@ -1359,6 +1378,7 @@ function fillDetail(box, s, topRow, withId) {
   nav.target = "_blank"; nav.rel = "noopener";
   mapRow.append(g, nav);
   actions.append(mapRow);
+  actions.append(makeShare(s, `南京復興站附近的「${s.name}」，一起去吃嗎？`));
 
   box.append(actions);
 
@@ -1528,7 +1548,8 @@ function route() {
     requestAnimationFrame(() => selectShop(k, { from: "quiz" }));
   }
 }
-let pendingSelect = null;   // 從測驗「就決定是你了」跳到找店頁時，要打開的店
+let pendingSelect = null;
+let pendingShared = null;   // 分享連結帶來的店家編號，等資料載入後再打開   // 從測驗「就決定是你了」跳到找店頁時，要打開的店
 window.addEventListener("hashchange", route);
 
 /* ======================================================
@@ -1764,7 +1785,10 @@ async function initMap() {
     const pin = new PinEl({ ...base, glyph: pinGlyph(s, false) });
     // 標記＋店名：店名用絕對定位放在標記下方，不影響標記尖端對準的位置
     const wrap = el("div", "mk");
-    wrap.append(pin.element, el("span", "mk-label lbl-hide", s.name));   // 完整店名
+    const lab = el("span", "mk-label lbl-hide", s.name);   // 完整店名
+    // 點店名也打開這家店的資訊卡（跟點標記一樣）
+    lab.addEventListener("click", (e) => { e.stopPropagation(); selectShop(s.key, { from: "map" }); });
+    wrap.append(pin.element, lab);
     const marker = new AdvancedMarker({ map, position: { lat: s.lat, lng: s.lng }, title: s.name, content: wrap });
     marker.addListener("click", () => selectShop(s.key, { from: "map" }));
     markers.set(s.key, { marker, pin, base, shop: s, wrap });
@@ -2040,7 +2064,7 @@ function drawQuiz() {
     again.disabled = n < 2;
     again.addEventListener("click", () => { wrap.scrollIntoView({ behavior: "smooth", block: "center" }); doSpin(); });
     acts.append(see, again);
-    res.append(card, acts);
+    res.append(card, acts, makeShare(s, `今天轉盤幫我選到「${s.name}」！一起去吃嗎？`));
     drawList();
     res.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
@@ -2064,8 +2088,20 @@ function drawQuiz() {
 }
 window.initMap = initMap;
 renderChips();
+// 分享連結 ?shop=店家編號：打開找店頁並直接開啟那家店
+{
+  const shared = new URLSearchParams(location.search).get("shop");
+  if (shared) {
+    history.replaceState(null, "", location.pathname + "#find");
+    pendingShared = shared;
+  }
+}
 route();
 const dataReady = loadShops();
+dataReady.then(() => {
+  if (pendingShared && shops.some((x) => x.key === pendingShared)) { pendingSelect = pendingShared; route(); }
+  pendingShared = null;
+});
 loadMaps();
 /* 頂部橘色那一條：除了右邊的按鈕，點哪裡都回到首頁 */
 $("topbar").addEventListener("click", (e) => {
