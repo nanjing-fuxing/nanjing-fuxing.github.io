@@ -316,6 +316,12 @@
     flex-shrink: 0; font-size: 15px; font-weight: 700; border-radius: 999px; padding: 4px 14px;
     background: var(--orange); color: var(--ink);
   }
+  /* 載入中：灰色的卡片外框，慢慢閃 */
+  .skel { list-style: none; height: 118px; border-radius: var(--radius); background: linear-gradient(90deg, #F3EFE6 25%, #FBF8F2 50%, #F3EFE6 75%); background-size: 200% 100%; animation: skel 1.2s ease-in-out infinite; }
+  @keyframes skel { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+  #map:empty::before { content: "地圖載入中…"; display: grid; place-items: center; height: 100%; color: var(--ink-2); font: 700 16px "Noto Sans TC", sans-serif; background: #EEF0EA; }
+  .empty .hint { display: block; margin: 0 0 10px; }
   .empty { background: var(--card); border-radius: var(--radius); padding: 28px 22px; font-size: 17px; font-weight: 500; line-height: 1.7; color: var(--ink-2); }
 
   /* 地圖標記下方的店名 */
@@ -470,7 +476,7 @@
 <section class="view" id="view-home" aria-label="首頁">
   <div class="page">
     <h1 class="hero-title">今天吃什麼？<span class="hero-sub">美食復興計畫</span></h1>
-    <p class="lead" id="homeLead">南京復興站走路 15 分鐘內，編輯整理過的店</p>
+    <p class="lead" id="homeLead">店家資料載入中…</p>
     <div class="entries">
       <a class="entry quiz" href="#quiz">
         <b>幫我選</b>
@@ -499,7 +505,7 @@
     <div class="panel-head">
       <button type="button" class="grab" id="grab" aria-label="展開或收合店家清單"><span class="handle"></span></button>
       <div class="find-bar">
-        <span class="count" id="countText"></span>
+        <span class="count" id="countText">載入中…</span>
         <div class="bar-tools">
           <button type="button" class="view-toggle" id="btnLayout" aria-label="切換成格狀顯示" aria-pressed="false"></button>
           <button type="button" class="locate" id="btnLocate">用我的位置</button>
@@ -511,7 +517,7 @@
       </div>
       <div class="chip-row" id="chipRow" role="group" aria-label="快速篩選"></div>
     </div>
-    <div id="listScroll"><ul class="cards" id="list"></ul></div>
+    <div id="listScroll"><ul class="cards" id="list" aria-busy="true"><li class="skel"></li><li class="skel"></li><li class="skel"></li><li class="skel"></li></ul></div>
     <div id="detailScroll" aria-live="polite"></div>
   </div>
 </section>
@@ -917,6 +923,22 @@ function passFilters(s) {
   return true;
 }
 
+/* 沒有店符合時：試著一次拿掉一個條件，回傳拿掉後店最多的那個 */
+function bestRelax() {
+  const cands = [];
+  const count = () => shops.filter(matches).length;
+  if (F.budget) { const v = F.budget; cands.push({ label: `${v} 元內`, test: () => { F.budget = 0; const n = count(); F.budget = v; return n; }, undo: () => { F.budget = 0; } }); }
+  if (F.walk) { const v = F.walk; cands.push({ label: `走路 ${v} 分鐘內`, test: () => { F.walk = 0; const n = count(); F.walk = v; return n; }, undo: () => { F.walk = 0; } }); }
+  const names = { dine: "內用", take: "外帶" };
+  [["dine", (x) => names[x] || x], ["staples", (x) => x], ["meals", (x) => x], ["cuisines", (x) => x],
+   ["flags", (x) => (FLAGS.find((f) => f.id === x) || {}).label || x]].forEach(([k, lab]) => {
+    F[k].forEach((x) => cands.push({ label: lab(x), test: () => { F[k].delete(x); const n = count(); F[k].add(x); return n; }, undo: () => { F[k].delete(x); } }));
+  });
+  let best = null;
+  cands.forEach((c) => { const n = c.test(); if (n && (!best || n > best.n)) best = { ...c, n }; });
+  return best;
+}
+
 function clearFilters() {
   F.budget = 0; F.walk = 0; F.dine.clear(); F.staples.clear(); F.meals.clear(); F.cuisines.clear(); F.flags.clear();
 }
@@ -1092,6 +1114,14 @@ function renderList() {
     if (activeCount()) {
       li.append(el("p", null, "沒有符合條件的店，試試少選一個條件。"));
       li.firstChild.style.margin = "0 0 12px";
+      // 建議拿掉哪一個條件：找拿掉後店最多的那一個
+      const tip = bestRelax();
+      if (tip) {
+        const t = el("button", "btn primary", `拿掉「${tip.label}」，有 ${tip.n} 家`); t.type = "button";
+        t.style.marginBottom = "10px";
+        t.addEventListener("click", () => { tip.undo(); applyFilters(); });
+        li.append(t);
+      }
       const b = el("button", "btn secondary", "清除篩選");
       b.type = "button";
       b.addEventListener("click", () => { clearFilters(); applyFilters(); });
@@ -1731,6 +1761,7 @@ $("btnLocate").addEventListener("click", () => {
 /* ======================================================
    讀資料
    ====================================================== */
+let loadFailed = false;
 async function loadShops() {
   let rows = SAMPLE_SHOPS;
   if (SHEET_CSV_URL) {
@@ -1740,10 +1771,24 @@ async function loadShops() {
       rows = rowsToObjects(parseCSV(await res.text()));
     } catch (err) {
       console.error(err);
-      showNotice("讀不到試算表，先顯示 3 家範例店家。請檢查 SHEET_CSV_URL（" + err.message + "）");
+      rows = [];
+      loadFailed = true;
     }
   }
   shops = rows.map(toShop).filter(Boolean);
+  $("list").removeAttribute("aria-busy");
+  if (loadFailed) {
+    // 讀不到資料：不顯示假資料，告訴使用者可以重新載入
+    $("countText").textContent = "";
+    $("homeLead").textContent = "店家資料暫時讀不到，請稍後再試。";
+    const li = el("li", "empty");
+    li.append(el("span", "hint", "店家資料暫時讀不到，可能是網路不穩。"));
+    const b = el("button", "btn secondary", "重新載入"); b.type = "button";
+    b.addEventListener("click", () => location.reload());
+    li.append(b);
+    $("list").replaceChildren(li);
+    return;
+  }
 
   const dates = shops.map((s) => s.verified).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   const latest = dates[dates.length - 1];
