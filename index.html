@@ -133,6 +133,7 @@
   @media (hover: hover) { .q-result:hover { box-shadow: 0 6px 18px rgba(0,0,0,.12); } }
   .q-result .meta { font-size: 16px; font-weight: 500; color: var(--ink-2); }
   .q-result .why { font-size: 16px; line-height: 1.6; margin: 4px 0 0; }
+  .q-loading { text-align: center; padding: 40px 0; }
   .q-intro { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: 24px 0 8px; }
   .q-intro h1 { margin: 0; }
   .q-intro .lead { margin: 0; max-width: 22em; }
@@ -481,7 +482,7 @@
 <section class="view" id="view-home" aria-label="首頁">
   <div class="page">
     <h1 class="hero-title">今天吃什麼？<span class="hero-sub">美食復興計畫</span></h1>
-    <p class="lead" id="homeLead">店家資料載入中…</p>
+    <p class="lead" id="homeLead">你的午餐正在路上…</p>
     <div class="entries">
       <a class="entry quiz" href="#quiz">
         <b>幫我選</b>
@@ -563,7 +564,7 @@
       <h2>距離怎麼算</h2>
       <p>沒有開啟定位時，以南京復興站計算步行時間；按「用我的位置」後，改用你目前的位置。步行時間是估算值。</p>
     </div>
-    <span class="small" id="aboutUpdated"></span>
+    <span class="small" id="aboutUpdated">請稍等…</span>
   </div>
 </section>
 
@@ -1151,6 +1152,11 @@ function renderList() {
 function renderFavorites() {
   const list = $("favList");
   list.replaceChildren();
+  if (!shops.length && !loadFailed) {   // 資料還在載入
+    list.append(el("li", "empty", "你的午餐正在路上…"));
+    $("btnFavLayout").hidden = true;
+    return;
+  }
   const favShops = shops.filter((s) => favorites.has(s.key));
   const album = favLayout === "album" && favShops.length > 0;
   list.classList.toggle("album", album);
@@ -1788,6 +1794,8 @@ async function loadShops() {
     // 讀不到資料：不顯示假資料，告訴使用者可以重新載入
     $("countText").textContent = "";
     $("homeLead").textContent = "店家資料暫時讀不到，請稍後再試。";
+    $("aboutUpdated").textContent = "";
+    if (currentView === "fav") renderFavorites();
     const li = el("li", "empty");
     li.append(el("span", "hint", "店家資料暫時讀不到，可能是網路不穩。"));
     const b = el("button", "btn secondary", "重新載入"); b.type = "button";
@@ -1961,7 +1969,7 @@ function renderQuiz() {
   const box = $("quizBox");
   box.replaceChildren();
   const Q = quizQuestions();
-  if (!shops.length) { box.append(el("p", "lead", "店家資料載入中…")); setTimeout(() => currentView === "quiz" && renderQuiz(), 600); return; }
+  if (!shops.length) { box.append(el("p", "lead q-loading", "你的午餐正在路上…")); setTimeout(() => currentView === "quiz" && renderQuiz(), 600); return; }
   if (quiz.step < 0) {
     // 開頭頁：先說明要做什麼，按「開始」才進第 1 題
     const intro = el("div", "q-intro");
