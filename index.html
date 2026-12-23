@@ -133,6 +133,11 @@
   @media (hover: hover) { .q-result:hover { box-shadow: 0 6px 18px rgba(0,0,0,.12); } }
   .q-result .meta { font-size: 16px; font-weight: 500; color: var(--ink-2); }
   .q-result .why { font-size: 16px; line-height: 1.6; margin: 4px 0 0; }
+  .q-intro { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: 24px 0 8px; }
+  .q-intro h1 { margin: 0; }
+  .q-intro .lead { margin: 0; max-width: 22em; }
+  .q-intro-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .q-start { width: 100%; max-width: 360px; margin-top: 8px; font-size: 19px; min-height: 58px; }
   .wheel-wrap { position: relative; width: min(340px, 88vw); aspect-ratio: 1; margin: 4px auto 0; }
   .wheel { width: 100%; height: 100%; display: block; overflow: visible; }
   .wheel-rot { transform-origin: 150px 150px; transform-box: view-box; }
@@ -1910,7 +1915,8 @@ const QUIZ_TEST = {
 };
 const QUIZ_LABEL = { staple: "主食", cuisine: "料理", budget: "預算", way: "內用或外帶", people: "人數" };
 
-function startQuiz() { quiz.step = 0; quiz.ans = {}; quiz.pick = null; renderQuiz(); }
+// 從選單、首頁進來先看開頭頁；「重新回答」直接從第 1 題開始
+function startQuiz(skipIntro) { quiz.step = skipIntro === true ? 0 : -1; quiz.ans = {}; quiz.pick = null; renderQuiz(); }
 
 function quizMatch(ans) {
   return shops.filter((s) => Object.entries(ans).every(([k, v]) => v == null || QUIZ_TEST[k](s, v)));
@@ -1956,6 +1962,21 @@ function renderQuiz() {
   box.replaceChildren();
   const Q = quizQuestions();
   if (!shops.length) { box.append(el("p", "lead", "店家資料載入中…")); setTimeout(() => currentView === "quiz" && renderQuiz(), 600); return; }
+  if (quiz.step < 0) {
+    // 開頭頁：先說明要做什麼，按「開始」才進第 1 題
+    const intro = el("div", "q-intro");
+    const art = el("div", "q-intro-art");
+    art.innerHTML = '<svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="#FFD23F" stroke="#1A1A1A" stroke-width="4"/><path d="M60 60 L60 4 A56 56 0 0 1 108.5 32 Z" fill="#F7A24C" stroke="#1A1A1A" stroke-width="3"/><path d="M60 60 L108.5 88 A56 56 0 0 1 60 116 Z" fill="#fff" stroke="#1A1A1A" stroke-width="3"/><path d="M60 60 L11.5 88 A56 56 0 0 1 11.5 32 Z" fill="#F7A24C" stroke="#1A1A1A" stroke-width="3"/><circle cx="60" cy="60" r="15" fill="#1A1A1A" stroke="#fff" stroke-width="3"/><path d="M50 0 L70 0 L60 16 Z" fill="#1A1A1A"/></svg>';
+    const facts = el("div", "q-intro-facts");
+    ["5 個問題", "約 30 秒", "最後轉盤抽一家"].forEach((t) => facts.append(el("span", "tag", t)));
+    const go = el("button", "btn primary q-start", "開始"); go.type = "button";
+    go.addEventListener("click", () => { quiz.step = 0; renderQuiz(); });
+    intro.append(art, el("h1", null, "不知道今天吃什麼？"),
+      el("p", "lead", `回答幾個問題，幫你從 ${shops.length} 家店裡轉出今天要吃的那一家。`), facts, go);
+    box.append(intro);
+    window.scrollTo(0, 0);
+    return;
+  }
   if (quiz.step < Q.length) {
     const q = Q[quiz.step];
     const top = el("div", "q-top");
@@ -2086,7 +2107,7 @@ function drawQuiz() {
   info.append(more, list);
 
   const redo = el("button", "btn secondary", "重新回答"); redo.type = "button";
-  redo.addEventListener("click", startQuiz);
+  redo.addEventListener("click", () => startQuiz(true));
   const title = el("h1", null, "轉一下，今天吃哪家？");
   box.append(title, wrap, res, info, redo);
   window.scrollTo(0, 0);
